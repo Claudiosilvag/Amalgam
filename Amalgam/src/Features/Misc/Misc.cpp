@@ -13,6 +13,7 @@ void CMisc::RunPre(CTFPlayer* pLocal, CUserCmd* pCmd)
 	AntiAFK(pLocal, pCmd);
 	InstantRespawnMVM(pLocal);
 	NoisemakerSpam(pLocal);
+	AutoDeadRinger(pLocal, pCmd);
 	if (!pLocal->IsAlive() || pLocal->IsAGhost() || pLocal->m_MoveType() != MOVETYPE_WALK || pLocal->IsSwimming()
 		|| pLocal->IsTaunting() || pLocal->InCond(TF_COND_SHIELD_CHARGE))
 		return;
@@ -645,4 +646,77 @@ void CMisc::LockAchievements()
 		I::SteamUserStats->StoreStats();
 		I::SteamUserStats->RequestCurrentStats();
 	}
+}
+void CMisc::AutoDeadRinger(CTFPlayer* pLocal, CUserCmd* pCmd)
+{
+	static int s_iLastHealth = 0, s_iLastDamage = 0;
+	static double s_dLastDamageTime = 0.0, s_dLastPressTime = 0.0;
+
+	if (!Vars::Aimbot::DeadRinger::AutoDeadRinger.Value || !pLocal->IsAlive() || pLocal->IsAGhost()
+		|| pLocal->m_iClass() != TF_CLASS_SPY)
+	{
+		s_iLastHealth = s_iLastDamage = 0;
+		return;
+	}
+
+	const double dTime = SDK::PlatFloatTime();
+
+	// remember the last hit so a second one like it can be anticipated
+	const int iHealth = pLocal->m_iHealth();
+	if (s_iLastHealth > iHealth)
+		s_iLastDamage = s_iLastHealth - iHealth, s_dLastDamageTime = dTime;
+	s_iLastHealth = iHealth;
+	if (dTime - s_dLastDamageTime > 3.0)
+		s_iLastDamage = 0;
+
+	// cloak button with the dead ringer out readies it; pressing it while ready or cloaked would undo it
+	if (pLocal->m_bFeignDeathReady() || pLocal->InCond(TF_COND_STEALTHED) || pLocal->InCond(TF_COND_FEIGN_DEATH)
+		|| pLocal->IsTaunting())
+		return;
+
+	bool bDeadRinger = false;
+	for (int i = 0; i < MAX_WEAPONS; i++)
+	{
+		auto pSlotWeapon = pLocal->GetWeaponFromSlot(i);
+		if (pSlotWeapon && pSlotWeapon->GetWeaponID() == TF_WEAPON_INVIS
+			&& (pSlotWeapon->m_iItemDefinitionIndex() == Spy_w_TheDeadRinger || SDK::AttribHookValue(0, "set_weapon_mode", pSlotWeapon) == 1))
+		{
+			bDeadRinger = true;
+			break;
+		}
+	}
+	if (!bDeadRinger)
+		return;
+
+	const int iThreshold = Vars::Aimbot::DeadRinger::HealthThreshold.Value;
+	if (iHealth > iThreshold && iHealth - s_iLastDamage > iThreshold)
+		return;
+
+	if (Vars::Aimbot::DeadRinger::EnemiesNearbyOnly.Value)
+	{
+		const Vec3 vEyePos = pLocal->GetShootPos();
+		bool bEnemy = false;
+		for (auto pEntity : H::Entities.GetGroup(EntityEnum::PlayerEnemy))
+		{
+			auto pPlayer = pEntity->As<CTFPlayer>();
+			if (pPlayer->IsDormant() || !pPlayer->IsAlive() || pPlayer->IsAGhost())
+				continue;
+
+			// close by, or in line of sight from any distance (snipers)
+			const Vec3 vEnemyEye = pPlayer->GetShootPos();
+			if (vEyePos.DistTo(vEnemyEye) < 1000.f || SDK::VisPosWorld(pLocal, pPlayer, vEyePos, vEnemyEye, MASK_SHOT))
+			{
+				bEnemy = true;
+				break;
+			}
+		}
+		if (!bEnemy)
+			return;
+	}
+
+	// single press, then wait for the ready state to come back from the server
+	if (dTime - s_dLastPressTime < 1.0)
+		return;
+	pCmd->buttons |= IN_ATTACK2;
+	s_dLastPressTime = dTime;
 }

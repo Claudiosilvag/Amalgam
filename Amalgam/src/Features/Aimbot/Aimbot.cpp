@@ -34,7 +34,25 @@ void CAimbot::RunAimbot(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUserCmd* pCm
 	{
 	case EWeaponType::HITSCAN: F::AimbotHitscan.Run(pLocal, pWeapon, pCmd); break;
 	case EWeaponType::PROJECTILE: F::AimbotProjectile.Run(pLocal, pWeapon, pCmd); break;
-	case EWeaponType::MELEE: F::AimbotMelee.Run(pLocal, pWeapon, pCmd); break;
+	case EWeaponType::MELEE:
+	{
+		// auto melee swings by itself: silent aim and auto shoot while it's engaged
+		const bool bAutoMelee = F::AimbotMelee.m_bAutoMelee;
+		const int iAimType = Vars::Aimbot::General::AimType.Value;
+		const bool bAutoShoot = Vars::Aimbot::General::AutoShoot.Value;
+		if (bAutoMelee)
+		{
+			if (!iAimType)
+				Vars::Aimbot::General::AimType.Value = Vars::Aimbot::General::AimTypeEnum::Silent;
+			Vars::Aimbot::General::AutoShoot.Value = true;
+		}
+
+		F::AimbotMelee.Run(pLocal, pWeapon, pCmd);
+
+		if (bAutoMelee)
+			Vars::Aimbot::General::AimType.Value = iAimType, Vars::Aimbot::General::AutoShoot.Value = bAutoShoot;
+		break;
+	}
 	}
 
 	if (m_bRunningSecondary)
@@ -62,6 +80,7 @@ void CAimbot::RunMain(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUserCmd* pCmd)
 	F::AutoDetonate.Run(pLocal, pCmd);
 	F::AutoAirblast.Run(pLocal, pWeapon, pCmd);
 	F::AutoHeal.Run(pLocal, pWeapon, pCmd);
+	F::AimbotMelee.RunAutoMelee(pLocal, pWeapon, pCmd);
 
 	RunAimbot(pLocal, pWeapon, pCmd);
 	RunAimbot(pLocal, pWeapon, pCmd, true);

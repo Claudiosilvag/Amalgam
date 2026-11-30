@@ -45,6 +45,9 @@
   - `Auto rage` (Misc → Automation, interruptor + `Auto rage kills` 1–10): etiqueta Rage al jugador que te mata N veces en el mapa actual (se reinicia al cambiar de mapa, ignora Dead Ringer); crea la etiqueta Rage (prioridad 2, roja) si no existe. PR #4.
 - **Triggerbot** (Aimbot → General, sección Triggerbot): `Enabled`, `Hitboxes` (Head/Body/Arms/Legs), `Delay` 0–500 ms y `Wait for charge` (Sniper). Solo hitscan; traza un rayo hacia donde va el disparo (`viewangles` + punch) y dispara si golpea a un enemigo válido (respeta Target/Ignore del aimbot); el rifle de Sniper solo dispara con zoom; Classic, Medigun y Wrangler no están soportados. Código: `RunTriggerbot` en `AimbotHitscan.cpp`, llamado al final de `CAimbot::RunMain`. PR #8.
 - **Autodet delay** (Aimbot → Projectile, 0–2000 ms): tiempo extra que espera una sticky después de armarse antes de auto detonar. Solo stickies. PR #8.
+- **Auto melee** (Aimbot → General, sección Melee; todo apagado por defecto): `Auto melee`, `Auto melee distance` (50–300, 100) y `Switch back`. Si un enemigo válido (filtros Ignore/etiquetas) está a menos de la distancia, visible y dentro del Aim FOV, cambia al arma melee (`weaponselect`) y el aimbot de melee corre con aim silencioso y auto shoot aunque no se mantenga Shift (override temporal en `CAimbot::RunAimbot`). Con Switch back vuelve al arma anterior tras 0,5 s sin enemigos. No actúa en taunt, con über ni durante la carga del escudo. Todas las clases. Código: `CAimbotMelee::RunAutoMelee`. PR #10.
+- **Auto dead ringer** (Aimbot → General, sección Spy; apagado por defecto): `Auto dead ringer`, `Health threshold` (10–100, 60) y `Enemies nearby only` (enemigo a <1000 u o en línea de visión). Con el Dead Ringer equipado (def 59 o `set_weapon_mode` 1), pulsa IN_ATTACK2 una vez (espera 1 s entre intentos) cuando la vida está bajo el umbral o un golpe como el último la dejaría bajo el umbral. No hace falta cambiar de arma: el botón de cloak funciona con cualquier arma, por eso no lleva Switch back. No pulsa si ya está listo, invisible o fingiendo muerte (lo desharía). Código: `CMisc::AutoDeadRinger`. PR #10.
+- **Config v7** (`default-nueva-v7.json`): igual que la v6 + Triggerbot `Wait for charge` apagado, `Zoomed field of view` 45, Auto melee y Auto dead ringer apagados. Ojo: el scratchpad se borra si el contenedor se reinicia; pedir al usuario su última config para generar versiones nuevas.
 - **Extinguish team con Jarate (Sydney Sleeper)** (Hitscan → Modifiers → Extinguish team, ya existía): ahora los compañeros quemándose tienen la prioridad de la etiqueta Cheater (1), solo son objetivo con zoom (sin zoom no aplica Jarate) y se ignoran Wait for charge / Wait for headshot al dispararles. Solo sin friendly fire. PR #9.
 - **Config v6** (`default-nueva-v6.json`): igual que la v5 + Extinguish team en el bind `Sniper → - Hitscan` (14): Modifiers 6 → 70.
 - **Config v5** (`default-nueva-v5.json`): igual que la v4 + Triggerbot activado (todas las hitboxes, Delay 0, Wait for charge) y Autodet delay 150 ms.
@@ -66,12 +69,15 @@
   - Spy (nuevo): `- Hitscan` con Wait for headshot (2).
   - Se quitó Hitscan Modifiers del bind `Hitscan` (2) y de `[AIMBOT]` (1) para que los binds de Hitscan por clase funcionen.
 
+### Ideas para el próximo lote (juntar y programar todo de una vez)
+- Propuestas por clase que quedaron sin elegir (25 nov): Auto über (Medic), Auto sap (Spy), timer visual de stickies (Demoman), Auto banner (Soldier), Auto comer sandvich (Heavy), alerta de sapper (Engineer), Auto Jarate a Spies (Sniper), Auto cloak (Spy), Airblast a ubercargados (Pyro), Auto charge swing (Demoknight).
+
 ### Descartado por el usuario
 - Ignore 1051 en `[AIMBOT]`, quitar Ignore FOV del airblast, limpieza de opciones inútiles, Prioritize feet en Demoman, Hit chance 50% para Huntsman, separar melee de Shift, mover auto detonate solo al Demoman.
 - Huntsman: quitar Target dormant y bajar Hit chance (bastó con Max targets 3).
 - Auto detonator jump: no por ahora.
 
 ### Pendiente
-- Probado y funcionando (24 nov 2026, build #13 de `master`, PR #5, #6 y #7): la DLL carga tras la actualización de TF2 y Extend queue vuelve a funcionar.
+- Probado y funcionando (24 nov 2026, build #13 de `master`, PR #5, #6 y #7): la DLL carga tras la actualización de TF2 y Extend queue vuelve a funcionar. El triggerbot (PR #8) también funciona en el juego (26 nov).
 - Falta confirmar en el juego la Detonator, Extinguish team, los lugares prioritarios, Auto rage y la ballesta del Medic con la config v4 (curar compañeros heridos manteniendo Shift).
 - Opcional: activar Visuals → UI → Scoreboard utility para poner o quitar la etiqueta Rage con clic derecho en la tabla de puntajes.

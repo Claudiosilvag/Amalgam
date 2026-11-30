@@ -427,6 +427,23 @@ void CMenu::MenuAimbot(int iTab)
 					FToggle(Vars::Aimbot::Melee::IgnoreRazorback, FToggleEnum::Right);
 					FToggle(Vars::Aimbot::Melee::SwingPrediction, FToggleEnum::Left);
 					FToggle(Vars::Aimbot::Melee::WhipTeam, FToggleEnum::Right);
+					FToggle(Vars::Aimbot::Melee::AutoMelee, FToggleEnum::Left);
+					FToggle(Vars::Aimbot::Melee::AutoMeleeSwitchBack, FToggleEnum::Right);
+					PushTransparent(!Vars::Aimbot::Melee::AutoMelee.Value);
+					{
+						FSlider(Vars::Aimbot::Melee::AutoMeleeDistance);
+					}
+					PopTransparent();
+				} EndSection();
+				if (Section("Spy", 8))
+				{
+					FToggle(Vars::Aimbot::DeadRinger::AutoDeadRinger, FToggleEnum::Left);
+					FToggle(Vars::Aimbot::DeadRinger::EnemiesNearbyOnly, FToggleEnum::Right);
+					PushTransparent(!Vars::Aimbot::DeadRinger::AutoDeadRinger.Value);
+					{
+						FSlider(Vars::Aimbot::DeadRinger::HealthThreshold);
+					}
+					PopTransparent();
 				} EndSection();
 				if (Vars::Debug::Options.Value)
 				{
