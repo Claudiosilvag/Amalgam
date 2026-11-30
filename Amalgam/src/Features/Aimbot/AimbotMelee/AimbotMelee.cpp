@@ -722,3 +722,87 @@ bool CAimbotMelee::RunSapper(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUserCmd
 
 	return true;
 }
+void CAimbotMelee::RunAutoMelee(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUserCmd* pCmd)
+{
+	static int s_iPreviousWeapon = 0;
+	static double s_dLastNearTime = 0.0;
+
+	if (!Vars::Aimbot::Melee::AutoMelee.Value || !pLocal->IsAlive() || pLocal->IsTaunting() || pLocal->IsInvulnerable())
+	{
+		m_bAutoMelee = false;
+		return;
+	}
+
+	CTFWeaponBase* pMelee = nullptr;
+	for (int i = 0; i < MAX_WEAPONS; i++)
+	{
+		auto pSlotWeapon = pLocal->GetWeaponFromSlot(i);
+		if (pSlotWeapon && pSlotWeapon->GetSlot() == SLOT_MELEE)
+		{
+			pMelee = pSlotWeapon;
+			break;
+		}
+	}
+	if (!pMelee)
+	{
+		m_bAutoMelee = false;
+		return;
+	}
+
+	// is a valid enemy close, visible and inside the aim fov
+	const Vec3 vEyePos = pLocal->GetShootPos();
+	const Vec3 vAngles = I::EngineClient->GetViewAngles();
+	bool bNear = false;
+	for (auto pEntity : H::Entities.GetGroup(EntityEnum::PlayerEnemy))
+	{
+		if (F::AimbotGlobal.ShouldIgnore(pEntity, pLocal, pMelee))
+			continue;
+
+		const Vec3 vCenter = pEntity->GetCenter();
+		if (vEyePos.DistTo(vCenter) > Vars::Aimbot::Melee::AutoMeleeDistance.Value
+			|| Math::CalcFov(vAngles, Math::CalcAngle(vEyePos, vCenter)) > F::AimbotGlobal.GetAimFOV()
+			|| !SDK::VisPosWorld(pLocal, pEntity, vEyePos, vCenter, MASK_SHOT))
+			continue;
+
+		bNear = true;
+		break;
+	}
+
+	const double dTime = SDK::PlatFloatTime();
+	if (bNear)
+	{
+		s_dLastNearTime = dTime;
+		if (pWeapon != pMelee)
+		{
+			// can't switch weapons while charging with a shield
+			if (pLocal->InCond(TF_COND_SHIELD_CHARGE) || !pMelee->CanBeSelected())
+			{
+				m_bAutoMelee = false;
+				return;
+			}
+			if (!m_bAutoMelee)
+				s_iPreviousWeapon = pWeapon->entindex();
+			pCmd->weaponselect = pMelee->entindex();
+		}
+		else if (!m_bAutoMelee)
+			s_iPreviousWeapon = 0; // melee was already out, nothing to switch back to
+		m_bAutoMelee = true;
+	}
+	else if (m_bAutoMelee && dTime - s_dLastNearTime > 0.5)
+	{
+		m_bAutoMelee = false;
+		if (Vars::Aimbot::Melee::AutoMeleeSwitchBack.Value && pWeapon == pMelee && s_iPreviousWeapon)
+		{
+			for (int i = 0; i < MAX_WEAPONS; i++)
+			{
+				auto pSlotWeapon = pLocal->GetWeaponFromSlot(i);
+				if (pSlotWeapon && pSlotWeapon->entindex() == s_iPreviousWeapon && pSlotWeapon->CanBeSelected())
+				{
+					pCmd->weaponselect = s_iPreviousWeapon;
+					break;
+				}
+			}
+		}
+		s_iPreviousWeapon = 0;
+	}
+}

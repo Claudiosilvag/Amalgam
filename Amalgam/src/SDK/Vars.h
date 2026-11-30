@@ -395,6 +395,9 @@ NAMESPACE_BEGIN(Vars)
 			CVar(IgnoreRazorback, "Ignore razorback", false);
 			CVar(SwingPrediction, "Swing prediction", true);
 			CVar(WhipTeam, "Whip team", false);
+			CVar(AutoMelee, "Auto melee", false);
+			CVar(AutoMeleeDistance, "Auto melee distance", 100.f, SLIDER_CLAMP | SLIDER_PRECISION, 50.f, 300.f, 10.f);
+			CVar(AutoMeleeSwitchBack, VA_LIST("Switch back", "Auto melee switch back"), false);
 
 			CVar(SwingTicks, "Swing ticks", 13, NOSAVE | DEBUGVAR | SLIDER_MIN, 0, 14);
 			CVar(SwingPredictLag, "Swing predict lag", true, NOSAVE | DEBUGVAR);
@@ -405,6 +408,12 @@ NAMESPACE_BEGIN(Vars)
 				VA_LIST("Account ping", "Double test"),
 				AccountPing = 1 << 0, DoubleTest = 1 << 1);
 		NAMESPACE_END(Melee)
+
+		NAMESPACE_BEGIN(DeadRinger)
+			CVar(AutoDeadRinger, "Auto dead ringer", false);
+			CVar(HealthThreshold, VA_LIST("Health threshold", "Dead ringer health threshold"), 60, SLIDER_CLAMP, 10, 100, 5);
+			CVar(EnemiesNearbyOnly, VA_LIST("Enemies nearby only", "Dead ringer enemies nearby only"), false);
+		NAMESPACE_END(DeadRinger)
 
 		NAMESPACE_BEGIN(Triggerbot)
 			CVar(Enabled, VA_LIST("Enabled", "Triggerbot enabled"), false);
