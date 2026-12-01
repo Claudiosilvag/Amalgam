@@ -3,6 +3,60 @@
 #include "../../Ticks/Ticks.h"
 #include "../../Aimbot/AutoRocketJump/AutoRocketJump.h"
 
+static inline bool RayHitsBox(const Vec3& vStart, const Vec3& vDir, const Vec3& vMins, const Vec3& vMaxs)
+{
+	float flMin = 0.f, flMax = 8192.f;
+	for (int i = 0; i < 3; i++)
+	{
+		if (fabsf(vDir[i]) < 0.0001f)
+		{
+			if (vStart[i] < vMins[i] || vStart[i] > vMaxs[i])
+				return false;
+			continue;
+		}
+
+		float flNear = (vMins[i] - vStart[i]) / vDir[i], flFar = (vMaxs[i] - vStart[i]) / vDir[i];
+		if (flNear > flFar)
+			std::swap(flNear, flFar);
+		flMin = std::max(flMin, flNear), flMax = std::min(flMax, flFar);
+		if (flMin > flMax)
+			return false;
+	}
+	return true;
+}
+
+bool CFakeLag::AutoTriggered(CTFPlayer* pLocal)
+{
+	if (!Vars::Fakelag::AutoFakelag.Value || !Vars::Fakelag::AutoTriggers.Value || !pLocal->IsAlive())
+		return false;
+
+	const Vec3 vOrigin = pLocal->m_vecOrigin();
+	const Vec3 vCenter = pLocal->GetCenter();
+	const Vec3 vPad = { 8.f, 8.f, 8.f }; // a bit of leeway so a near miss still counts as aiming at us
+	for (auto pEntity : H::Entities.GetGroup(EntityEnum::PlayerEnemy))
+	{
+		auto pPlayer = pEntity->As<CTFPlayer>();
+		if (pPlayer->IsDormant() || !pPlayer->IsAlive() || pPlayer->IsAGhost())
+			continue;
+
+		if (Vars::Fakelag::AutoTriggers.Value & Vars::Fakelag::AutoTriggersEnum::EnemyClose
+			&& vOrigin.DistTo(pPlayer->m_vecOrigin()) < Vars::Fakelag::AutoDistance.Value)
+			return true;
+
+		if (Vars::Fakelag::AutoTriggers.Value & Vars::Fakelag::AutoTriggersEnum::SniperAiming
+			&& pPlayer->m_iClass() == TF_CLASS_SNIPER && pPlayer->InCond(TF_COND_ZOOMED))
+		{
+			const Vec3 vEye = pPlayer->m_vecOrigin() + pPlayer->GetViewOffset();
+			Vec3 vForward; Math::AngleVectors(pPlayer->GetEyeAngles(), &vForward);
+			if (RayHitsBox(vEye, vForward, vOrigin + pLocal->m_vecMins() - vPad, vOrigin + pLocal->m_vecMaxs() + vPad)
+				&& SDK::VisPosWorld(pPlayer, pLocal, vEye, vCenter, MASK_SHOT))
+				return true;
+		}
+	}
+
+	return false;
+}
+
 bool CFakeLag::IsAllowed(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUserCmd* pCmd)
 {
 	if (!pLocal->IsAlive() || pLocal->IsAGhost())
@@ -14,7 +68,7 @@ bool CFakeLag::IsAllowed(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUserCmd* pC
 		return true;
 	}
 
-	if (!(Vars::Fakelag::Fakelag.Value || m_bUnducking)
+	if (!(m_iMode || m_bUnducking)
 		|| !F::Ticks.CanChoke(false, F::Ticks.m_iMaxShift)
 		|| F::Ticks.m_iShiftedGoal != F::Ticks.m_iShiftedTicks || F::Ticks.m_bRecharge)
 		return false;
@@ -31,7 +85,7 @@ bool CFakeLag::IsAllowed(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUserCmd* pC
 	if (!bMoving)
 		return false;
 
-	switch (Vars::Fakelag::Fakelag.Value) 
+	switch (m_iMode)
 	{
 	case Vars::Fakelag::FakelagEnum::Plain:
 	case Vars::Fakelag::FakelagEnum::Random:
@@ -86,9 +140,13 @@ void CFakeLag::Prediction(CTFPlayer* pLocal, CUserCmd* pCmd)
 
 void CFakeLag::Run(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUserCmd* pCmd, bool* pSendPacket)
 {
+	m_iMode = Vars::Fakelag::Fakelag.Value;
+	if (!m_iMode && AutoTriggered(pLocal))
+		m_iMode = Vars::Fakelag::FakelagEnum::Adaptive;
+
 	if (!m_iGoal)
 	{
-		switch (Vars::Fakelag::Fakelag.Value)
+		switch (m_iMode)
 		{
 		case Vars::Fakelag::FakelagEnum::Off: m_iGoal = 0; break;
 		case Vars::Fakelag::FakelagEnum::Plain: m_iGoal = Vars::Fakelag::PlainTicks.Value; break;

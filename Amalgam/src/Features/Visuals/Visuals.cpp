@@ -700,6 +700,50 @@ void CVisuals::Event(IGameEvent* pEvent, uint32_t uHash)
 void CVisuals::Store()
 {
 	m_vSightLines.clear();
+
+	std::unordered_mapset<CBaseEntity*> mSniperLines = {};
+	if (Vars::Visuals::Line::SniperSightlines.Value && Vars::Colors::SniperSightline.Value.a)
+	{
+		std::unordered_map<IClientEntity*, Vec3> mDots = {};
+		for (auto pEntity : H::Entities.GetGroup(EntityEnum::SniperDots))
+		{
+			if (auto pOwner = pEntity->m_hOwnerEntity().Get())
+				mDots[pOwner] = pEntity->m_vecOrigin();
+		}
+
+		for (auto pEntity : H::Entities.GetGroup(EntityEnum::PlayerEnemy))
+		{
+			auto pPlayer = pEntity->As<CTFPlayer>();
+			if (pPlayer->IsDormant() || !pPlayer->IsAlive() || pPlayer->m_iClass() != TF_CLASS_SNIPER)
+				continue;
+
+			auto pWeapon = pPlayer->m_hActiveWeapon()->As<CTFWeaponBase>();
+			if (!pWeapon)
+				continue;
+			switch (pWeapon->GetWeaponID())
+			{
+			case TF_WEAPON_SNIPERRIFLE:
+			case TF_WEAPON_SNIPERRIFLE_DECAP:
+			case TF_WEAPON_SNIPERRIFLE_CLASSIC:
+				break;
+			default:
+				continue;
+			}
+
+			Vec3 vShootPos = pPlayer->m_vecOrigin() + pPlayer->GetViewOffset();
+			Vec3 vForward; Math::AngleVectors(pPlayer->GetEyeAngles(), &vForward);
+			Vec3 vShootEnd = mDots.contains(pPlayer) ? mDots[pPlayer] : vShootPos + (vForward * 8192.f);
+
+			CGameTrace trace = {};
+			CTraceFilterHitscan filter = {};
+			filter.pSkip = pPlayer;
+			SDK::Trace(vShootPos, vShootEnd, MASK_SHOT, &filter, &trace);
+
+			m_vSightLines.emplace_back(vShootPos, trace.endpos, Vars::Colors::SniperSightline.Value, false);
+			mSniperLines[pEntity] = true;
+		}
+	}
+
 	if (!F::Groups.GroupsActive())
 		return;
 
@@ -815,7 +859,7 @@ void CVisuals::Store()
 		for (auto pEntity : H::Entities.GetGroup(EntityEnum::PlayerAll))
 		{
 			auto pPlayer = pEntity->As<CTFPlayer>();
-			if (pPlayer->entindex() == I::EngineClient->GetLocalPlayer() || pPlayer->IsDormant()
+			if (pPlayer->entindex() == I::EngineClient->GetLocalPlayer() || pPlayer->IsDormant() || mSniperLines.contains(pEntity)
 				|| !F::Groups.GetGroup(pEntity, pGroup, false) || !(pGroup->m_iSightlines & SightlinesEnum::Enabled))
 				continue;
 

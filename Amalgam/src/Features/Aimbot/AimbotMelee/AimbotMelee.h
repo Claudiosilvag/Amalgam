@@ -31,6 +31,7 @@ private:
 public:
 	void Run(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUserCmd* pCmd);
 	void RunAutoMelee(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUserCmd* pCmd);
+	void RunAutoDash(CTFPlayer* pLocal, CUserCmd* pCmd);
 
 	bool m_bAutoMelee = false; // auto melee is engaged, run the melee aimbot even without the aim key
 };

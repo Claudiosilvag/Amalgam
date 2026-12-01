@@ -320,6 +320,7 @@ void CMenu::MenuAimbot(int iTab)
 						FSlider(Vars::Aimbot::Projectile::AutoRelease);
 					}
 					PopTransparent();
+					FToggle(Vars::Aimbot::Projectile::FlaresThroughGrates);
 				} EndSection();
 				if (Vars::Debug::Options.Value)
 				{
@@ -434,6 +435,12 @@ void CMenu::MenuAimbot(int iTab)
 						FSlider(Vars::Aimbot::Melee::AutoMeleeDistance);
 					}
 					PopTransparent();
+					FToggle(Vars::Aimbot::Melee::AutoDash);
+					PushTransparent(!Vars::Aimbot::Melee::AutoDash.Value);
+					{
+						FSlider(Vars::Aimbot::Melee::AutoDashRange);
+					}
+					PopTransparent();
 				} EndSection();
 				if (Section("Spy", 8))
 				{
@@ -479,6 +486,8 @@ void CMenu::MenuAimbot(int iTab)
 					FColorPicker(Vars::Colors::LineIgnoreZ, FColorPickerEnum::None, { 0, H::Draw.Scale(6) }, { H::Draw.Scale(12), H::Draw.Scale(6) });
 					FColorPicker(Vars::Colors::Line, FColorPickerEnum::None, {}, { H::Draw.Scale(12), H::Draw.Scale(6) });
 					FToggle(Vars::Visuals::Line::TracersEnabled);
+					FColorPicker(Vars::Colors::SniperSightline);
+					FToggle(Vars::Visuals::Line::SniperSightlines);
 					FSlider(Vars::Visuals::Line::DrawDuration);
 				} EndSection();
 				if (Section("Hitbox"))
@@ -771,6 +780,13 @@ void CMenu::MenuHVH(int iTab)
 					PopTransparent();
 					FToggle(Vars::Fakelag::UnchokeOnAttack, FToggleEnum::Left);
 					FToggle(Vars::Fakelag::RetainBlastJump, FToggleEnum::Right);
+					FToggle(Vars::Fakelag::AutoFakelag);
+					PushTransparent(!Vars::Fakelag::AutoFakelag.Value);
+					{
+						FDropdown(Vars::Fakelag::AutoTriggers, FDropdownEnum::Left);
+						FSlider(Vars::Fakelag::AutoDistance, FSliderEnum::Right);
+					}
+					PopTransparent();
 				} EndSection();
 				if (Vars::Debug::Options.Value)
 				{

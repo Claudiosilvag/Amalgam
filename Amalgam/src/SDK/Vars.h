@@ -221,6 +221,7 @@ NAMESPACE_BEGIN(Vars)
 
 		CVar(Line, "Line color", Color_t(255, 255, 255, 255), VISUAL);
 		CVar(LineIgnoreZ, "Line ignore Z color", Color_t(255, 255, 255, 0), VISUAL);
+		CVar(SniperSightline, "Sniper sightline color", Color_t(255, 255, 0, 255), VISUAL);
 
 		CVar(BoneHitboxEdge, "Bone hitbox edge color", Color_t(255, 255, 255, 255), VISUAL);
 		CVar(BoneHitboxEdgeIgnoreZ, "Bone hitbox edge ignore Z color", Color_t(255, 255, 255, 0), VISUAL);
@@ -333,6 +334,7 @@ NAMESPACE_BEGIN(Vars)
 			CVar(AutodetDelay, "Autodet delay", 0, SLIDER_CLAMP, 0, 2000, 50, "%ims");
 			CVar(SplashRadius, "Splash radius", 90.f, SLIDER_CLAMP | SLIDER_PRECISION, 0.f, 100.f, 10.f, "%g%%");
 			CVar(AutoRelease, "Auto release", 0.f, SLIDER_CLAMP | SLIDER_PRECISION, 0.f, 100.f, 5.f, "%g%%");
+			CVar(FlaresThroughGrates, "Flares through grates", false);
 
 			CVar(GroundSamples, "Samples", 33, NOSAVE | DEBUGVAR, 3, 66);
 			CVar(GroundStraightFuzzyValue, "Straight fuzzy value", 100.f, NOSAVE | DEBUGVAR | SLIDER_PRECISION, 0.f, 500.f, 25.f);
@@ -398,6 +400,8 @@ NAMESPACE_BEGIN(Vars)
 			CVar(AutoMelee, "Auto melee", false);
 			CVar(AutoMeleeDistance, "Auto melee distance", 100.f, SLIDER_CLAMP | SLIDER_PRECISION, 50.f, 300.f, 10.f);
 			CVar(AutoMeleeSwitchBack, VA_LIST("Switch back", "Auto melee switch back"), false);
+			CVar(AutoDash, "Auto dash", false);
+			CVar(AutoDashRange, VA_LIST("Dash range", "Auto dash range"), 250.f, SLIDER_CLAMP | SLIDER_PRECISION, 100.f, 500.f, 10.f);
 
 			CVar(SwingTicks, "Swing ticks", 13, NOSAVE | DEBUGVAR | SLIDER_MIN, 0, 14);
 			CVar(SwingPredictLag, "Swing predict lag", true, NOSAVE | DEBUGVAR);
@@ -485,6 +489,11 @@ NAMESPACE_BEGIN(Vars)
 		CVar(RandomTicks, "Random ticks", IntRange_t(14, 18), SLIDER_CLAMP, 1, 22, 1, "%i - %i");
 		CVar(UnchokeOnAttack, "Unchoke on attack", true);
 		CVar(RetainBlastJump, "Retain blastjump", false);
+		CVar(AutoFakelag, "Auto fakelag", false);
+		CVarEnum(AutoTriggers, VA_LIST("Auto triggers", "Auto fakelag triggers"), 0b11, DROPDOWN_MULTI, nullptr,
+			VA_LIST("Sniper aiming", "Enemy close"),
+			SniperAiming = 1 << 0, EnemyClose = 1 << 1);
+		CVar(AutoDistance, VA_LIST("Auto distance", "Auto fakelag distance"), 300.f, SLIDER_CLAMP | SLIDER_PRECISION, 100.f, 1000.f, 50.f);
 
 		CVar(RetainSoldierOnly, "Retain blastjump soldier only", true, NOSAVE | DEBUGVAR);
 	NAMESPACE_END(FakeLag)
@@ -651,6 +660,7 @@ NAMESPACE_BEGIN(Vars)
 
 		NAMESPACE_BEGIN(Line)
 			CVar(TracersEnabled, "Tracers enabled", false, VISUAL);
+			CVar(SniperSightlines, "Sniper sightlines", true, VISUAL);
 			CVar(DrawDuration, VA_LIST("Draw duration", "Line draw duration"), 5.f, VISUAL | SLIDER_MIN | SLIDER_PRECISION, 0.f, 10.f);
 		NAMESPACE_END(Line)
 
