@@ -71,6 +71,7 @@
 
 ### Ideas para el próximo lote (juntar y programar todo de una vez)
 - Propuestas por clase que quedaron sin elegir (25 nov): Auto über (Medic), Auto sap (Spy), timer visual de stickies (Demoman), Auto banner (Soldier), Auto comer sandvich (Heavy), alerta de sapper (Engineer), Auto Jarate a Spies (Sniper), Auto cloak (Spy), Airblast a ubercargados (Pyro), Auto charge swing (Demoknight).
+- **Auto dash** (30 nov, idea sin programar aún): mover automáticamente al jugador (dentro de su velocidad normal, sin speedhack) hacia un enemigo que el backtrack muestra al alcance de un golpe de melee válido pero fuera del rango de swing — pensado originalmente para backstabs de Spy (incluyendo el caso de facestab por fake latency, que ya cubre `CanBackstab` con los flags `AccountPing`/`DoubleTest`), pero el usuario lo quiere para **todas las clases**, apagado por defecto, sin restricción de qué enemigos cuentan como objetivo (todas las clases/disfraces valen).
 
 ### Descartado por el usuario
 - Ignore 1051 en `[AIMBOT]`, quitar Ignore FOV del airblast, limpieza de opciones inútiles, Prioritize feet en Demoman, Hit chance 50% para Huntsman, separar melee de Shift, mover auto detonate solo al Demoman.
