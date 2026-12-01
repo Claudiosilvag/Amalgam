@@ -721,6 +721,11 @@ void CProjectileSimulation::SetupTrace(CTraceFilterCollideable& filter, int& nMa
 		case TF_WEAPON_FLAME_BALL:
 			nMask |= CONTENTS_WATER;
 			break;
+		case TF_WEAPON_FLAREGUN:
+		case TF_WEAPON_FLAREGUN_REVENGE:
+			if (Vars::Aimbot::Projectile::FlaresThroughGrates.Value)
+				nMask &= ~CONTENTS_GRATE;
+			break;
 		case TF_WEAPON_DRG_POMSON:
 		case TF_WEAPON_SYRINGEGUN_MEDIC:
 		case TF_WEAPON_BAT_GIFTWRAP:
@@ -755,5 +760,9 @@ void CProjectileSimulation::SetupTrace(CTraceFilterCollideable& filter, int& nMa
 		break;
 	case ETFClassID::CTFProjectile_BallOfFire:
 		nMask |= CONTENTS_WATER;
+		break;
+	case ETFClassID::CTFProjectile_Flare:
+		if (Vars::Aimbot::Projectile::FlaresThroughGrates.Value)
+			nMask &= ~CONTENTS_GRATE;
 	}
 }

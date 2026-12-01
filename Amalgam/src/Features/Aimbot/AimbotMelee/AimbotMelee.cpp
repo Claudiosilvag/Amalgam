@@ -806,3 +806,56 @@ void CAimbotMelee::RunAutoMelee(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUser
 		s_iPreviousWeapon = 0;
 	}
 }
+
+void CAimbotMelee::RunAutoDash(CTFPlayer* pLocal, CUserCmd* pCmd)
+{
+	if (!Vars::Aimbot::Melee::AutoDash.Value
+		|| !Vars::Aimbot::General::AimType.Value && !m_bAutoMelee)
+		return;
+
+	auto pWeapon = H::Entities.GetWeapon();
+	if (!pWeapon || SDK::GetWeaponType(pWeapon) != EWeaponType::MELEE)
+		return;
+
+	const Vec3 vOrigin = pLocal->m_vecOrigin();
+	const Vec3 vEyePos = pLocal->GetShootPos();
+	const Vec3 vAngles = I::EngineClient->GetViewAngles();
+	const float flReach = SDK::AttribHookValue(float(pWeapon->GetSwingRange()), "melee_range_multiplier", pWeapon) + 24.f;
+
+	float flBestDist = Vars::Aimbot::Melee::AutoDashRange.Value;
+	std::optional<Vec3> vBestPos = std::nullopt;
+	for (auto pEntity : H::Entities.GetGroup(EntityEnum::PlayerEnemy))
+	{
+		if (F::AimbotGlobal.ShouldIgnore(pEntity, pLocal, pWeapon))
+			continue;
+
+		const Vec3 vCenter = pEntity->GetCenter();
+		if (Math::CalcFov(vAngles, Math::CalcAngle(vEyePos, vCenter)) > F::AimbotGlobal.GetAimFOV()
+			|| !SDK::VisPosWorld(pLocal, pEntity, vEyePos, vCenter, MASK_SHOT))
+			continue;
+
+		// walk to the closest position the backtrack can still hit
+		Vec3 vPos = pEntity->m_vecOrigin();
+		std::vector<TickRecord*> vRecords = {};
+		if (F::Backtrack.GetRecords(pEntity, vRecords))
+		{
+			for (auto pRecord : F::Backtrack.GetValidRecords(vRecords, pLocal))
+			{
+				if (vOrigin.DistTo2D(pRecord->m_vOrigin) < vOrigin.DistTo2D(vPos))
+					vPos = pRecord->m_vOrigin;
+			}
+		}
+
+		const float flDist = vOrigin.DistTo(vPos);
+		if (flDist > flBestDist)
+			continue;
+
+		flBestDist = flDist;
+		vBestPos = flDist > flReach ? std::optional<Vec3>(vPos) : std::nullopt;
+		if (!vBestPos)
+			break; // someone is already in reach, let the melee aimbot swing
+	}
+
+	if (vBestPos)
+		SDK::WalkTo(pCmd, pLocal, *vBestPos);
+}
