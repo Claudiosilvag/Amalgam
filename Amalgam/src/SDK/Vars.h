@@ -333,6 +333,7 @@ NAMESPACE_BEGIN(Vars)
 			CVar(AutodetRadius, "Autodet radius", 90.f, SLIDER_CLAMP | SLIDER_PRECISION, 0.f, 100.f, 10.f, "%g%%");
 			CVar(AutodetDelay, "Autodet delay", 0, SLIDER_CLAMP, 0, 2000, 50, "%ims");
 			CVar(MinStickies, "Min stickies", 1, SLIDER_CLAMP, 1, 8);
+			CVar(LethalSingleSticky, "Lethal single sticky", false);
 			CVar(SplashRadius, "Splash radius", 90.f, SLIDER_CLAMP | SLIDER_PRECISION, 0.f, 100.f, 10.f, "%g%%");
 			CVar(AutoRelease, "Auto release", 0.f, SLIDER_CLAMP | SLIDER_PRECISION, 0.f, 100.f, 5.f, "%g%%");
 			CVar(FlaresThroughGrates, "Flares through grates", false);

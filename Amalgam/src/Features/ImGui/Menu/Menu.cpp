@@ -320,6 +320,7 @@ void CMenu::MenuAimbot(int iTab)
 					{
 						FSlider(Vars::Aimbot::Projectile::AutodetDelay, FSliderEnum::Left);
 						FSlider(Vars::Aimbot::Projectile::MinStickies, FSliderEnum::Right);
+						FToggle(Vars::Aimbot::Projectile::LethalSingleSticky);
 					}
 					PopTransparent();
 					PushTransparent(!Vars::Aimbot::Projectile::AutoRelease.Value);
