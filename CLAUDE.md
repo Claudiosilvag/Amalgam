@@ -80,6 +80,10 @@
 ### Ideas para el próximo lote (juntar y programar todo de una vez)
 - Propuestas por clase que quedaron sin elegir (25 nov): Auto über (Medic), Auto sap (Spy), timer visual de stickies (Demoman), Auto banner (Soldier), Auto comer sandvich (Heavy), alerta de sapper (Engineer), Auto Jarate a Spies (Sniper), Auto cloak (Spy), Airblast a ubercargados (Pyro), Auto charge swing (Demoknight).
 - **Prioritize airborne para Loose Cannon** (1 dic, idea sin programar aún): modificador nuevo que, solo con `TF_WEAPON_CANNON`, da prioridad máxima a enemigos en el aire (`!m_hGroundEntity()`) para seguir golpeándolos mientras vuelan (juggle). No hace falta para el double donk en sí.
+- **Auto fakelag indicator** (3 dic, idea sin programar aún): interruptor en HvH → Fakelag, apagado por defecto; texto fijo debajo de la mira (`FAKELAG: SNIPER` / `FAKELAG: ENEMIGO CERCA`) mientras el auto fakelag esté activo, se borra solo al terminar. El usuario lo prefirió así antes que un aviso emergente.
+- **Auto über** (3 dic, idea sin programar aún): activar el über solo en situaciones de vida o muerte (el Medic o su paciente a punto de morir), no para empujar ni al tener carga llena.
+- **Auto disguise** (3 dic, idea sin programar aún): el Spy se vuelve a disfrazar solo (tras atacar, al perder el disfraz o al reaparecer) con la clase elegida en un menú desplegable.
+- **Minimum stickies** (3 dic, idea sin programar aún): la auto detonación de stickies solo explota si hay al menos N stickies propias en rango del enemigo (slider).
 
 ### Descartado por el usuario
 - Ignore 1051 en `[AIMBOT]`, quitar Ignore FOV del airblast, limpieza de opciones inútiles, Prioritize feet en Demoman, Hit chance 50% para Huntsman, separar melee de Shift, mover auto detonate solo al Demoman.
