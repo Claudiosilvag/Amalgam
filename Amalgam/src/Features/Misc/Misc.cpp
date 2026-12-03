@@ -15,6 +15,8 @@ void CMisc::RunPre(CTFPlayer* pLocal, CUserCmd* pCmd)
 	InstantRespawnMVM(pLocal);
 	NoisemakerSpam(pLocal);
 	AutoDeadRinger(pLocal, pCmd);
+	AutoUber(pLocal, pCmd);
+	AutoDisguise(pLocal);
 	if (!pLocal->IsAlive() || pLocal->IsAGhost() || pLocal->m_MoveType() != MOVETYPE_WALK || pLocal->IsSwimming()
 		|| pLocal->IsTaunting() || pLocal->InCond(TF_COND_SHIELD_CHARGE))
 		return;
@@ -721,4 +723,86 @@ void CMisc::AutoDeadRinger(CTFPlayer* pLocal, CUserCmd* pCmd)
 		return;
 	pCmd->buttons |= IN_ATTACK2;
 	s_dLastPressTime = dTime;
+}
+
+void CMisc::AutoUber(CTFPlayer* pLocal, CUserCmd* pCmd)
+{
+	static std::unordered_map<int, std::pair<int, double>> s_mLastHealth = {}; // entindex -> health, time of last damage
+	static std::unordered_map<int, int> s_mLastDamage = {};
+	static double s_dLastPressTime = 0.0;
+
+	if (!Vars::Aimbot::Healing::AutoUber.Value || !pLocal->IsAlive() || pLocal->IsAGhost()
+		|| pLocal->m_iClass() != TF_CLASS_MEDIC)
+	{
+		s_mLastHealth.clear(), s_mLastDamage.clear();
+		return;
+	}
+
+	auto pWeapon = H::Entities.GetWeapon();
+	if (!pWeapon || pWeapon->GetWeaponID() != TF_WEAPON_MEDIGUN)
+		return;
+
+	auto pMedigun = pWeapon->As<CWeaponMedigun>();
+	const auto eChargeType = pMedigun->GetChargeType();
+	if (eChargeType != MEDIGUN_CHARGE_INVULN && eChargeType != MEDIGUN_CHARGE_MEGAHEAL) // only life saving charges
+		return;
+
+	auto pTarget = pMedigun->m_hHealingTarget().Get();
+	auto pPatient = pTarget && pTarget->IsPlayer() ? pTarget->As<CTFPlayer>() : nullptr;
+
+	const double dTime = SDK::PlatFloatTime();
+	auto fInDanger = [&](CTFPlayer* pPlayer)
+	{
+		if (!pPlayer || !pPlayer->IsAlive() || pPlayer->IsAGhost())
+			return false;
+
+		// remember the last hit so a second one like it can be anticipated
+		const int iIndex = pPlayer->entindex(), iHealth = pPlayer->m_iHealth();
+		auto& [iLastHealth, dLastDamageTime] = s_mLastHealth[iIndex];
+		int& iLastDamage = s_mLastDamage[iIndex];
+		if (iLastHealth > iHealth)
+			iLastDamage = iLastHealth - iHealth, dLastDamageTime = dTime;
+		iLastHealth = iHealth;
+		if (dTime - dLastDamageTime > 1.0)
+			return false; // not under fire, no reason to pop
+
+		const int iThreshold = std::max(pPlayer->GetMaxHealth(), 1) * Vars::Aimbot::Healing::AutoUberHealth.Value / 100;
+		return iHealth <= iThreshold || iHealth - iLastDamage <= 0;
+	};
+	const bool bLocalDanger = fInDanger(pLocal);
+	const bool bPatientDanger = fInDanger(pPatient);
+
+	if (pMedigun->m_flChargeLevel() < 1.f || pMedigun->m_bChargeRelease() || pLocal->IsUbered())
+		return;
+
+	if (!bLocalDanger && !bPatientDanger || dTime - s_dLastPressTime < 0.5)
+		return;
+
+	pCmd->buttons |= IN_ATTACK2;
+	s_dLastPressTime = dTime;
+}
+
+void CMisc::AutoDisguise(CTFPlayer* pLocal)
+{
+	static double s_dLastTime = 0.0;
+
+	if (!Vars::Aimbot::Disguise::AutoDisguise.Value || !pLocal->IsAlive() || pLocal->IsAGhost()
+		|| pLocal->m_iClass() != TF_CLASS_SPY)
+		return;
+
+	if (pLocal->InCond(TF_COND_DISGUISED) || pLocal->InCond(TF_COND_DISGUISING)
+		|| pLocal->InCond(TF_COND_STEALTHED) || pLocal->InCond(TF_COND_FEIGN_DEATH) || pLocal->IsTaunting())
+		return;
+
+	const double dTime = SDK::PlatFloatTime();
+	if (dTime - s_dLastTime < 1.0)
+		return;
+	s_dLastTime = dTime;
+
+	static constexpr int aClasses[] = { // menu order -> tf class
+		TF_CLASS_SCOUT, TF_CLASS_SOLDIER, TF_CLASS_PYRO, TF_CLASS_DEMOMAN, TF_CLASS_HEAVY,
+		TF_CLASS_ENGINEER, TF_CLASS_MEDIC, TF_CLASS_SNIPER, TF_CLASS_SPY
+	};
+	const int iClass = aClasses[std::clamp(Vars::Aimbot::Disguise::DisguiseClass.Value, 0, 8)];
+	I::EngineClient->ClientCmd_Unrestricted(std::format("disguise {} -1", iClass).c_str()); // -1 = enemy team
 }

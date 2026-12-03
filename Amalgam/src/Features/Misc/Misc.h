@@ -29,6 +29,8 @@ private:
 
 	void AutoRage(IGameEvent* pEvent);
 	void AutoDeadRinger(CTFPlayer* pLocal, CUserCmd* pCmd);
+	void AutoUber(CTFPlayer* pLocal, CUserCmd* pCmd);
+	void AutoDisguise(CTFPlayer* pLocal);
 	std::unordered_map<uint32_t, int> m_mRageKills = {}; // kills on the local player this map, by account id
 
 	//bool bSteamCleared = false;

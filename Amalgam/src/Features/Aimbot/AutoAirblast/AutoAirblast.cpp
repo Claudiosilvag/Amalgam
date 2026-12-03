@@ -126,6 +126,54 @@ void CAutoAirblast::Run(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUserCmd* pCm
 		}
 	}
 
+	if (!bShouldBlast && Vars::Aimbot::Projectile::AutoAirblast.Value & (Vars::Aimbot::Projectile::AutoAirblastEnum::ChargingDemoknights | Vars::Aimbot::Projectile::AutoAirblastEnum::UberchargedEnemies))
+	{	// push away charging demoknights coming at us and ubercharged enemies
+		const Vec3 vLocalOrigin = pLocal->m_vecOrigin();
+		for (auto pEntity : H::Entities.GetGroup(EntityEnum::PlayerEnemy))
+		{
+			auto pPlayer = pEntity->As<CTFPlayer>();
+			if (pPlayer->IsDormant() || !pPlayer->IsAlive() || pPlayer->IsAGhost())
+				continue;
+
+			bool bTarget = false;
+			if (Vars::Aimbot::Projectile::AutoAirblast.Value & Vars::Aimbot::Projectile::AutoAirblastEnum::ChargingDemoknights
+				&& pPlayer->InCond(TF_COND_SHIELD_CHARGE))
+			{
+				const Vec3 vVelocity = pPlayer->m_vecVelocity().To2D();
+				const Vec3 vToLocal = (vLocalOrigin - pPlayer->m_vecOrigin()).To2D();
+				bTarget = vVelocity.Length2D() > 100.f && vVelocity.Dot(vToLocal) > 0.f;
+			}
+			if (Vars::Aimbot::Projectile::AutoAirblast.Value & Vars::Aimbot::Projectile::AutoAirblastEnum::UberchargedEnemies
+				&& pPlayer->IsUbered())
+				bTarget = true;
+			if (!bTarget)
+				continue;
+
+			Vec3 vOrigin;
+			if (!SDK::PredictOrigin(vOrigin, pPlayer->m_vecOrigin(), pPlayer->m_vecVelocity(), flLatency, true, pPlayer->m_vecMins() + PLAYER_ORIGIN_COMPRESSION, pPlayer->m_vecMaxs() - PLAYER_ORIGIN_COMPRESSION, pPlayer->SolidMask()))
+				continue;
+
+			const Vec3 vCenter = vOrigin + (pPlayer->m_vecMins() + pPlayer->m_vecMaxs()) / 2;
+			Vec3 vAngles = Math::CalcAngle(vEyePos, vCenter);
+			if (!(Vars::Aimbot::Projectile::AutoAirblast.Value & Vars::Aimbot::Projectile::AutoAirblastEnum::IgnoreFOV)
+				&& Math::CalcFov(I::EngineClient->GetViewAngles(), vAngles) > Vars::Aimbot::General::AimFOV.Value)
+				continue;
+
+			Vec3 vRestoreOrigin = pPlayer->GetAbsOrigin();
+			pPlayer->SetAbsOrigin(vOrigin);
+			bShouldBlast = CanAirblastEntity(pLocal, pWeapon, pPlayer, vAngles);
+			pPlayer->SetAbsOrigin(vRestoreOrigin);
+
+			if (bShouldBlast)
+			{
+				SDK::FixMovement(pCmd, vAngles);
+				pCmd->viewangles = vAngles;
+				G::PSilentAngles = true;
+				break;
+			}
+		}
+	}
+
 	if (bShouldBlast)
 	{
 		G::Attacking = true;

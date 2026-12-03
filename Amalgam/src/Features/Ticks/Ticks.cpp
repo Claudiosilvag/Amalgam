@@ -47,7 +47,9 @@ void CTicks::Warp()
 		return;
 
 	m_bWarp = false;
-	if (!Vars::Doubletap::Warp.Value
+	const bool bForceWarp = m_bForceWarp;
+	m_bForceWarp = false;
+	if (!(Vars::Doubletap::Warp.Value || bForceWarp)
 		|| !m_iShiftedTicks || m_bDoubletap || m_bRecharge || m_bSpeedhack)
 		return;
 

@@ -134,6 +134,10 @@ bool CAutoDetonate::CheckTargets(CTFPlayer* pLocal, EntityEnum::EntityEnum eGrou
 	if (vProjectiles.empty())
 		return false;
 
+	// only detonate stickies once enough of them would catch a target
+	const int iRequired = eGroup == EntityEnum::LocalStickies ? std::max(Vars::Aimbot::Projectile::MinStickies.Value, 1) : 1;
+	int iHits = 0;
+
 	float flLatency = F::Backtrack.GetReal();
 	for (auto pProjectile : vProjectiles)
 	{
@@ -147,7 +151,7 @@ bool CAutoDetonate::CheckTargets(CTFPlayer* pLocal, EntityEnum::EntityEnum eGrou
 		PredictPlayers(pLocal, 0.f);
 		bCheck &= CheckEntities(pLocal, pWeapon, pCmd, pProjectile, flRadius, GetOrigin(pProjectile, eGroup));
 		RestorePlayers();
-		if (bCheck)
+		if (bCheck && ++iHits >= iRequired)
 			return true;
 	}
 
