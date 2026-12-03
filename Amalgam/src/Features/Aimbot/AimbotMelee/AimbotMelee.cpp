@@ -221,7 +221,7 @@ void CAimbotMelee::UpdateInfo(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUserCm
 		F::MoveSim.Restore(tMoveStorage);
 }
 
-bool CAimbotMelee::CanBackstab(CBaseEntity* pTarget, CTFPlayer* pLocal, Vec3 vEyeAngles)
+bool CAimbotMelee::CanBackstab(CBaseEntity* pTarget, CTFPlayer* pLocal, Vec3 vEyeAngles, float* pMargin)
 {
 	if (!pTarget->IsPlayer() || pTarget->m_iTeamNum() == pLocal->m_iTeamNum())
 		return false;
@@ -274,6 +274,13 @@ bool CAimbotMelee::CanBackstab(CBaseEntity* pTarget, CTFPlayer* pLocal, Vec3 vEy
 	float flPosVsOwnerViewMinDot = 0.5f + flExtra;
 	float flViewAnglesMinDot = -0.3f + 0.0031f; // 0.00306795676297 ?
 
+	// slack in degrees of the tightest of the three server checks, positive means the check passes
+	float flMargin = FLT_MAX;
+	auto fSlack = [](float flDot, float flMinDot)
+	{
+		return Math::Rad2Deg(acosf(std::clamp(flMinDot, -1.f, 1.f)) - acosf(std::clamp(flDot, -1.f, 1.f)));
+	};
+
 	auto fTestDots = [&](Vec3 vTargetAngles)
 	{
 		Vec3 vOwnerForward; Math::AngleVectors(vEyeAngles, &vOwnerForward);
@@ -285,6 +292,11 @@ bool CAimbotMelee::CanBackstab(CBaseEntity* pTarget, CTFPlayer* pLocal, Vec3 vEy
 		const float flPosVsTargetViewDot = vToTarget.Dot(vTargetForward); // Behind?
 		const float flPosVsOwnerViewDot = vToTarget.Dot(vOwnerForward); // Facing?
 		const float flViewAnglesDot = vTargetForward.Dot(vOwnerForward); // Facestab?
+
+		flMargin = std::min({ flMargin,
+			fSlack(flPosVsTargetViewDot, flPosVsTargetViewMinDot),
+			fSlack(flPosVsOwnerViewDot, flPosVsOwnerViewMinDot),
+			fSlack(flViewAnglesDot, flViewAnglesMinDot) });
 
 		return flPosVsTargetViewDot > flPosVsTargetViewMinDot && flPosVsOwnerViewDot > flPosVsOwnerViewMinDot && flViewAnglesDot > flViewAnglesMinDot;
 	};
@@ -305,7 +317,9 @@ bool CAimbotMelee::CanBackstab(CBaseEntity* pTarget, CTFPlayer* pLocal, Vec3 vEy
 			return false;
 	}
 
-	return true;
+	if (pMargin)
+		*pMargin = flMargin;
+	return flMargin >= Vars::Aimbot::Melee::BackstabMargin.Value;
 }
 
 int CAimbotMelee::CanHit(Target_t& tTarget, CTFPlayer* pLocal, CTFWeaponBase* pWeapon)
@@ -367,8 +381,17 @@ int CAimbotMelee::CanHit(Target_t& tTarget, CTFPlayer* pLocal, CTFWeaponBase* pW
 	CTraceFilterHitscan filter = {};
 	filter.pSkip = pLocal;
 
-	for (auto pRecord : vRecords)
+	// safest backstab: check every record and keep the one with the most margin instead of the first
+	const bool bBackstab = Vars::Aimbot::Melee::AutoBackstab.Value && pWeapon->GetWeaponID() == TF_WEAPON_KNIFE;
+	const bool bSafest = bBackstab && Vars::Aimbot::Melee::SafestBackstab.Value && vRecords.size() > 1;
+	TickRecord* pBestRecord = nullptr;
+	Vec3 vBestPos = {}, vBestAngle = {};
+	float flBestMargin = -FLT_MAX, flBestCenter = FLT_MAX;
+	const float flMid = (vRecords.size() - 1) / 2.f;
+
+	for (size_t i = 0; i < vRecords.size(); i++)
 	{
+		auto pRecord = vRecords[i];
 		// possibly account melee bounds as well?
 		tTarget.m_vPos = m_vEyePos.Clamp(pRecord->m_vOrigin + pRecord->m_vMins, pRecord->m_vOrigin + pRecord->m_vMaxs);
 		if (Vars::Aimbot::Melee::AutoBackstab.Value && pWeapon->GetWeaponID() == TF_WEAPON_KNIFE)
@@ -396,12 +419,24 @@ int CAimbotMelee::CanHit(Target_t& tTarget, CTFPlayer* pLocal, CTFWeaponBase* pW
 			bReturn = trace.m_pEnt == tTarget.m_pEntity;
 		}
 
-		if (bReturn && Vars::Aimbot::Melee::AutoBackstab.Value && pWeapon->GetWeaponID() == TF_WEAPON_KNIFE)
-			bReturn = CanBackstab(tTarget.m_pEntity, pLocal, tTarget.m_vAngleTo);
+		float flMargin = 0.f;
+		if (bReturn && bBackstab)
+			bReturn = CanBackstab(tTarget.m_pEntity, pLocal, tTarget.m_vAngleTo, &flMargin);
 		
 		tTarget.m_pEntity->SetAbsOrigin(vRestoreOrigin);
 		tTarget.m_pEntity->m_vecMins() = vRestoreMins;
 		tTarget.m_pEntity->m_vecMaxs() = vRestoreMaxs;
+
+		if (bReturn && bSafest)
+		{	// most margin wins, records closer to the middle of the backtrack window break near ties
+			const float flCenter = fabsf(float(i) - flMid);
+			if (flMargin > flBestMargin + 1.f || fabsf(flMargin - flBestMargin) <= 1.f && flCenter < flBestCenter)
+			{
+				pBestRecord = pRecord, vBestPos = tTarget.m_vPos, vBestAngle = tTarget.m_vAngleTo;
+				flBestMargin = flMargin, flBestCenter = flCenter;
+			}
+			continue;
+		}
 
 		if (bReturn)
 		{
@@ -410,7 +445,7 @@ int CAimbotMelee::CanHit(Target_t& tTarget, CTFPlayer* pLocal, CTFWeaponBase* pW
 			
 			return true;
 		}
-		else switch (Vars::Aimbot::General::AimType.Value)
+		else if (!pBestRecord) switch (Vars::Aimbot::General::AimType.Value)
 		{
 		case Vars::Aimbot::General::AimTypeEnum::Smooth:
 		case Vars::Aimbot::General::AimTypeEnum::Assistive:
@@ -425,6 +460,14 @@ int CAimbotMelee::CanHit(Target_t& tTarget, CTFPlayer* pLocal, CTFWeaponBase* pW
 				return 2;
 		}
 		}
+	}
+
+	if (pBestRecord)
+	{
+		tTarget.m_pRecord = pBestRecord;
+		tTarget.m_vPos = vBestPos, tTarget.m_vAngleTo = vBestAngle;
+		tTarget.m_bBacktrack = tTarget.m_iTargetType == TargetEnum::Player;
+		return true;
 	}
 
 	return false;
@@ -809,21 +852,31 @@ void CAimbotMelee::RunAutoMelee(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUser
 
 void CAimbotMelee::RunAutoDash(CTFPlayer* pLocal, CUserCmd* pCmd)
 {
-	if (!Vars::Aimbot::Melee::AutoDash.Value
-		|| !Vars::Aimbot::General::AimType.Value && !m_bAutoMelee)
+	if (!Vars::Aimbot::General::AimType.Value && !m_bAutoMelee)
 		return;
 
 	auto pWeapon = H::Entities.GetWeapon();
 	if (!pWeapon || SDK::GetWeaponType(pWeapon) != EWeaponType::MELEE)
 		return;
 
+	const bool bKnife = pWeapon->GetWeaponID() == TF_WEAPON_KNIFE && Vars::Aimbot::Melee::AutoBackstab.Value;
+	const bool bDash = Vars::Aimbot::Melee::AutoDash.Value;
+	const bool bWarp = bKnife && Vars::Aimbot::Melee::WarpBackstab.Value
+		&& F::Ticks.m_iShiftedTicks >= 4 && !F::Ticks.m_bDoubletap && !F::Ticks.m_bRecharge && !F::Ticks.m_bSpeedhack;
+	const bool bBack = bKnife && (bDash && Vars::Aimbot::Melee::DashToBack.Value || bWarp);
+	if (!bDash && !bWarp)
+		return;
+
 	const Vec3 vOrigin = pLocal->m_vecOrigin();
 	const Vec3 vEyePos = pLocal->GetShootPos();
 	const Vec3 vAngles = I::EngineClient->GetViewAngles();
 	const float flReach = SDK::AttribHookValue(float(pWeapon->GetSwingRange()), "melee_range_multiplier", pWeapon) + 24.f;
+	const float flWarpDist = pLocal->m_flMaxspeed() * TICKS_TO_TIME(F::Ticks.m_iShiftedTicks);
 
-	float flBestDist = Vars::Aimbot::Melee::AutoDashRange.Value;
-	std::optional<Vec3> vBestPos = std::nullopt;
+	float flBestDist = bDash ? Vars::Aimbot::Melee::AutoDashRange.Value : 0.f;
+	if (bWarp)
+		flBestDist = std::max(flBestDist, flWarpDist);
+	std::optional<Vec3> vBestPos = std::nullopt, vBestBack = std::nullopt;
 	for (auto pEntity : H::Entities.GetGroup(EntityEnum::PlayerEnemy))
 	{
 		if (F::AimbotGlobal.ShouldIgnore(pEntity, pLocal, pWeapon))
@@ -834,28 +887,83 @@ void CAimbotMelee::RunAutoDash(CTFPlayer* pLocal, CUserCmd* pCmd)
 			|| !SDK::VisPosWorld(pLocal, pEntity, vEyePos, vCenter, MASK_SHOT))
 			continue;
 
-		// walk to the closest position the backtrack can still hit
-		Vec3 vPos = pEntity->m_vecOrigin();
+		std::vector<Vec3> vPositions = { pEntity->m_vecOrigin() };
 		std::vector<TickRecord*> vRecords = {};
 		if (F::Backtrack.GetRecords(pEntity, vRecords))
 		{
 			for (auto pRecord : F::Backtrack.GetValidRecords(vRecords, pLocal))
-			{
-				if (vOrigin.DistTo2D(pRecord->m_vOrigin) < vOrigin.DistTo2D(vPos))
-					vPos = pRecord->m_vOrigin;
-			}
+				vPositions.push_back(pRecord->m_vOrigin);
 		}
 
-		const float flDist = vOrigin.DistTo(vPos);
-		if (flDist > flBestDist)
-			continue;
+		if (!bBack)
+		{	// walk to the closest position the backtrack can still hit
+			Vec3 vPos = vPositions.front();
+			for (auto& vRecord : vPositions)
+			{
+				if (vOrigin.DistTo2D(vRecord) < vOrigin.DistTo2D(vPos))
+					vPos = vRecord;
+			}
 
-		flBestDist = flDist;
-		vBestPos = flDist > flReach ? std::optional<Vec3>(vPos) : std::nullopt;
-		if (!vBestPos)
-			break; // someone is already in reach, let the melee aimbot swing
+			const float flDist = vOrigin.DistTo(vPos);
+			if (flDist > flBestDist)
+				continue;
+
+			flBestDist = flDist;
+			vBestPos = flDist > flReach ? std::optional<Vec3>(vPos) : std::nullopt;
+			if (!vBestPos)
+				break; // someone is already in reach, let the melee aimbot swing
+			continue;
+		}
+
+		// the server rewinds positions but not where the target looks, so use its current (predicted) view
+		const int iIndex = pEntity->entindex();
+		const float flYaw = Math::Deg2Rad(H::Entities.GetEyeAngles(iIndex).y + H::Entities.GetDeltaAngles(iIndex).y);
+		const Vec3 vForward = { cosf(flYaw), sinf(flYaw), 0.f };
+		const Vec3 vRight = { vForward.y, -vForward.x, 0.f };
+
+		bool bInPosition = false;
+		for (auto& vRecord : vPositions)
+		{
+			Vec3 vToLocal = (vOrigin - vRecord).To2D();
+			const float flRecordDist = vToLocal.Normalize();
+			if (flRecordDist <= flReach && vForward.Dot(vToLocal) < -0.5f)
+			{
+				bInPosition = true; // already behind this record, let the auto backstab stab
+				break;
+			}
+
+			const Vec3 vBack = vRecord - vForward * 40.f;
+			const float flDist = vOrigin.DistTo2D(vBack);
+			if (flDist > flBestDist)
+				continue;
+
+			// coming from the front, go around the side first so we don't walk into their view
+			Vec3 vGoal = vBack;
+			if (vForward.Dot(vToLocal) > 0.f)
+			{
+				const Vec3 vSide = vRecord + (vRight.Dot(vToLocal) >= 0.f ? vRight : vRight * -1.f) * 60.f;
+				if (vOrigin.DistTo2D(vSide) > 24.f)
+					vGoal = vSide;
+			}
+
+			flBestDist = flDist;
+			vBestPos = vGoal, vBestBack = vBack;
+		}
+		if (bInPosition)
+		{
+			vBestPos = vBestBack = std::nullopt;
+			break;
+		}
 	}
 
-	if (vBestPos)
+	if (!vBestPos)
+		return;
+
+	if (bWarp && vBestBack && vOrigin.DistTo2D(*vBestBack) <= flWarpDist)
+	{	// close enough to cover the distance with the stored ticks, warp straight to their back
+		SDK::WalkTo(pCmd, pLocal, *vBestBack);
+		F::Ticks.m_bForceWarp = true;
+	}
+	else if (bDash)
 		SDK::WalkTo(pCmd, pLocal, *vBestPos);
 }

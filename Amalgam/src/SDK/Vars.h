@@ -323,8 +323,8 @@ NAMESPACE_BEGIN(Vars)
 				VA_LIST("Stickies", "Flares", "##Divider", "Prevent self damage", "Ignore invisible"),
 				Stickies = 1 << 0, Flares = 1 << 1, PreventSelfDamage = 1 << 2, IgnoreInvisible = 1 << 3);
 			CVarEnum(AutoAirblast, "Auto airblast", 0b000, DROPDOWN_MULTI, "Off",
-				VA_LIST("Enabled", "##Divider", "Redirect", "Ignore FOV", "Extinguish team"),
-				Enabled = 1 << 0, Redirect = 1 << 1, IgnoreFOV = 1 << 2, ExtinguishTeam = 1 << 3);
+				VA_LIST("Enabled", "##Divider", "Redirect", "Ignore FOV", "Extinguish team", "Charging demoknights", "Ubercharged enemies"),
+				Enabled = 1 << 0, Redirect = 1 << 1, IgnoreFOV = 1 << 2, ExtinguishTeam = 1 << 3, ChargingDemoknights = 1 << 4, UberchargedEnemies = 1 << 5);
 			CVarEnum(Modifiers, VA_LIST("Modifiers", "Projectile modifiers"), 0b0010, DROPDOWN_MULTI, nullptr,
 				VA_LIST("Charge weapon", "Cancel charge", "Use arm time", "Air splash", "Lob angles", "Target dormant"),
 				ChargeWeapon = 1 << 0, CancelCharge = 1 << 1, UseArmTime = 1 << 2, AirSplash = 1 << 3, LobAngles = 1 << 4, TargetDormant = 1 << 5);
@@ -332,6 +332,8 @@ NAMESPACE_BEGIN(Vars)
 			CVar(HitChance, "Hit chance", 0.f, SLIDER_CLAMP | SLIDER_PRECISION, 0.f, 100.f, 10.f, "%g%%");
 			CVar(AutodetRadius, "Autodet radius", 90.f, SLIDER_CLAMP | SLIDER_PRECISION, 0.f, 100.f, 10.f, "%g%%");
 			CVar(AutodetDelay, "Autodet delay", 0, SLIDER_CLAMP, 0, 2000, 50, "%ims");
+			CVar(MinStickies, "Min stickies", 1, SLIDER_CLAMP, 1, 8);
+			CVar(LethalSingleSticky, "Lethal single sticky", false);
 			CVar(SplashRadius, "Splash radius", 90.f, SLIDER_CLAMP | SLIDER_PRECISION, 0.f, 100.f, 10.f, "%g%%");
 			CVar(AutoRelease, "Auto release", 0.f, SLIDER_CLAMP | SLIDER_PRECISION, 0.f, 100.f, 5.f, "%g%%");
 			CVar(FlaresThroughGrates, "Flares through grates", false);
@@ -402,6 +404,10 @@ NAMESPACE_BEGIN(Vars)
 			CVar(AutoMeleeSwitchBack, VA_LIST("Switch back", "Auto melee switch back"), false);
 			CVar(AutoDash, "Auto dash", false);
 			CVar(AutoDashRange, VA_LIST("Dash range", "Auto dash range"), 250.f, SLIDER_CLAMP | SLIDER_PRECISION, 100.f, 500.f, 10.f);
+			CVar(DashToBack, "Dash to back", false);
+			CVar(SafestBackstab, "Safest backstab record", false);
+			CVar(BackstabMargin, "Backstab margin", 0.f, SLIDER_CLAMP | SLIDER_PRECISION, 0.f, 20.f, 1.f, "%g deg");
+			CVar(WarpBackstab, "Warp backstab", false);
 
 			CVar(SwingTicks, "Swing ticks", 13, NOSAVE | DEBUGVAR | SLIDER_MIN, 0, 14);
 			CVar(SwingPredictLag, "Swing predict lag", true, NOSAVE | DEBUGVAR);
@@ -418,6 +424,13 @@ NAMESPACE_BEGIN(Vars)
 			CVar(HealthThreshold, VA_LIST("Health threshold", "Dead ringer health threshold"), 60, SLIDER_CLAMP, 10, 100, 5);
 			CVar(EnemiesNearbyOnly, VA_LIST("Enemies nearby only", "Dead ringer enemies nearby only"), false);
 		NAMESPACE_END(DeadRinger)
+
+		NAMESPACE_BEGIN(Disguise)
+			CVar(AutoDisguise, "Auto disguise", false);
+			CVarEnum(DisguiseClass, "Disguise class", 0, NONE, nullptr,
+				VA_LIST("Scout", "Soldier", "Pyro", "Demoman", "Heavy", "Engineer", "Medic", "Sniper", "Spy"),
+				Scout, Soldier, Pyro, Demoman, Heavy, Engineer, Medic, Sniper, Spy);
+		NAMESPACE_END(Disguise)
 
 		NAMESPACE_BEGIN(Triggerbot)
 			CVar(Enabled, VA_LIST("Enabled", "Triggerbot enabled"), false);
@@ -442,6 +455,8 @@ NAMESPACE_BEGIN(Vars)
 			CVar(AutoSandvich, "Auto sandvich", false);
 			CVar(AutoVaccinator, "Auto vaccinator", false);
 			CVar(ActivateOnVoice, "Activate on voice", false);
+			CVar(AutoUber, "Auto uber", false);
+			CVar(AutoUberHealth, VA_LIST("Uber health", "Auto uber health"), 30, SLIDER_CLAMP, 10, 90, 5, "%i%%");
 
 			CVar(AutoVaccinatorBulletScale, "Auto vaccinator bullet scale", 100.f, NOSAVE | DEBUGVAR | SLIDER_MIN | SLIDER_PRECISION, 0.f, 200.f, 10.f, "%g%%");
 			CVar(AutoVaccinatorBlastScale, "Auto vaccinator blast scale", 100.f, NOSAVE | DEBUGVAR | SLIDER_MIN | SLIDER_PRECISION, 0.f, 200.f, 10.f, "%g%%");
@@ -494,6 +509,7 @@ NAMESPACE_BEGIN(Vars)
 			VA_LIST("Sniper aiming", "Enemy close"),
 			SniperAiming = 1 << 0, EnemyClose = 1 << 1);
 		CVar(AutoDistance, VA_LIST("Auto distance", "Auto fakelag distance"), 300.f, SLIDER_CLAMP | SLIDER_PRECISION, 100.f, 1000.f, 50.f);
+		CVar(AutoFakelagIndicator, VA_LIST("Indicator", "Auto fakelag indicator"), false);
 
 		CVar(RetainSoldierOnly, "Retain blastjump soldier only", true, NOSAVE | DEBUGVAR);
 	NAMESPACE_END(FakeLag)

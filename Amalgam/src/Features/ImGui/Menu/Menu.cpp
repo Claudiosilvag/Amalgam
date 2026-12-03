@@ -244,6 +244,12 @@ void CMenu::MenuAimbot(int iTab)
 					FToggle(Vars::Aimbot::Healing::AutoSandvich, FToggleEnum::Right);
 					FToggle(Vars::Aimbot::Healing::AutoVaccinator, FToggleEnum::Left);
 					FToggle(Vars::Aimbot::Healing::ActivateOnVoice, FToggleEnum::Right);
+					FToggle(Vars::Aimbot::Healing::AutoUber);
+					PushTransparent(!Vars::Aimbot::Healing::AutoUber.Value);
+					{
+						FSlider(Vars::Aimbot::Healing::AutoUberHealth);
+					}
+					PopTransparent();
 				} EndSection();
 				if (Vars::Debug::Options.Value)
 				{
@@ -312,7 +318,9 @@ void CMenu::MenuAimbot(int iTab)
 					FSlider(Vars::Aimbot::Projectile::SplashRadius, FSliderEnum::Right);
 					PushTransparent(!(Vars::Aimbot::Projectile::AutoDetonate.Value & Vars::Aimbot::Projectile::AutoDetonateEnum::Stickies));
 					{
-						FSlider(Vars::Aimbot::Projectile::AutodetDelay);
+						FSlider(Vars::Aimbot::Projectile::AutodetDelay, FSliderEnum::Left);
+						FSlider(Vars::Aimbot::Projectile::MinStickies, FSliderEnum::Right);
+						FToggle(Vars::Aimbot::Projectile::LethalSingleSticky);
 					}
 					PopTransparent();
 					PushTransparent(!Vars::Aimbot::Projectile::AutoRelease.Value);
@@ -439,8 +447,12 @@ void CMenu::MenuAimbot(int iTab)
 					PushTransparent(!Vars::Aimbot::Melee::AutoDash.Value);
 					{
 						FSlider(Vars::Aimbot::Melee::AutoDashRange);
+						FToggle(Vars::Aimbot::Melee::DashToBack);
 					}
 					PopTransparent();
+					FToggle(Vars::Aimbot::Melee::SafestBackstab, FToggleEnum::Left);
+					FToggle(Vars::Aimbot::Melee::WarpBackstab, FToggleEnum::Right);
+					FSlider(Vars::Aimbot::Melee::BackstabMargin);
 				} EndSection();
 				if (Section("Spy", 8))
 				{
@@ -449,6 +461,12 @@ void CMenu::MenuAimbot(int iTab)
 					PushTransparent(!Vars::Aimbot::DeadRinger::AutoDeadRinger.Value);
 					{
 						FSlider(Vars::Aimbot::DeadRinger::HealthThreshold);
+					}
+					PopTransparent();
+					FToggle(Vars::Aimbot::Disguise::AutoDisguise);
+					PushTransparent(!Vars::Aimbot::Disguise::AutoDisguise.Value);
+					{
+						FDropdown(Vars::Aimbot::Disguise::DisguiseClass);
 					}
 					PopTransparent();
 				} EndSection();
@@ -785,6 +803,7 @@ void CMenu::MenuHVH(int iTab)
 					{
 						FDropdown(Vars::Fakelag::AutoTriggers, FDropdownEnum::Left);
 						FSlider(Vars::Fakelag::AutoDistance, FSliderEnum::Right);
+						FToggle(Vars::Fakelag::AutoFakelagIndicator);
 					}
 					PopTransparent();
 				} EndSection();

@@ -33,6 +33,7 @@ bool CFakeLag::AutoTriggered(CTFPlayer* pLocal)
 	const Vec3 vOrigin = pLocal->m_vecOrigin();
 	const Vec3 vCenter = pLocal->GetCenter();
 	const Vec3 vPad = { 8.f, 8.f, 8.f }; // a bit of leeway so a near miss still counts as aiming at us
+	bool bClose = false;
 	for (auto pEntity : H::Entities.GetGroup(EntityEnum::PlayerEnemy))
 	{
 		auto pPlayer = pEntity->As<CTFPlayer>();
@@ -41,7 +42,7 @@ bool CFakeLag::AutoTriggered(CTFPlayer* pLocal)
 
 		if (Vars::Fakelag::AutoTriggers.Value & Vars::Fakelag::AutoTriggersEnum::EnemyClose
 			&& vOrigin.DistTo(pPlayer->m_vecOrigin()) < Vars::Fakelag::AutoDistance.Value)
-			return true;
+			bClose = true; // keep looking, a sniper aiming at us is the more important reason
 
 		if (Vars::Fakelag::AutoTriggers.Value & Vars::Fakelag::AutoTriggersEnum::SniperAiming
 			&& pPlayer->m_iClass() == TF_CLASS_SNIPER && pPlayer->InCond(TF_COND_ZOOMED))
@@ -50,11 +51,16 @@ bool CFakeLag::AutoTriggered(CTFPlayer* pLocal)
 			Vec3 vForward; Math::AngleVectors(pPlayer->GetEyeAngles(), &vForward);
 			if (RayHitsBox(vEye, vForward, vOrigin + pLocal->m_vecMins() - vPad, vOrigin + pLocal->m_vecMaxs() + vPad)
 				&& SDK::VisPosWorld(pPlayer, pLocal, vEye, vCenter, MASK_SHOT))
+			{
+				m_iAutoReason = 1;
 				return true;
+			}
 		}
 	}
 
-	return false;
+	if (bClose)
+		m_iAutoReason = 2;
+	return bClose;
 }
 
 bool CFakeLag::IsAllowed(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUserCmd* pCmd)
@@ -141,6 +147,7 @@ void CFakeLag::Prediction(CTFPlayer* pLocal, CUserCmd* pCmd)
 void CFakeLag::Run(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUserCmd* pCmd, bool* pSendPacket)
 {
 	m_iMode = Vars::Fakelag::Fakelag.Value;
+	m_iAutoReason = 0;
 	if (!m_iMode && AutoTriggered(pLocal))
 		m_iMode = Vars::Fakelag::FakelagEnum::Adaptive;
 
@@ -164,4 +171,15 @@ void CFakeLag::Run(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUserCmd* pCmd, bo
 	}
 
 	*pSendPacket = false;
+}
+
+void CFakeLag::Draw(CTFPlayer* pLocal)
+{
+	if (!Vars::Fakelag::AutoFakelag.Value || !Vars::Fakelag::AutoFakelagIndicator.Value
+		|| !m_iAutoReason || Vars::Fakelag::Fakelag.Value || !pLocal->IsAlive())
+		return;
+
+	const auto& fFont = H::Fonts.GetFont(FONT_INDICATORS);
+	const char* sText = m_iAutoReason == 1 ? "FAKELAG: SNIPER" : "FAKELAG: ENEMIGO CERCA";
+	H::Draw.StringOutlined(fFont, H::Draw.m_nScreenW / 2, H::Draw.m_nScreenH / 2 + H::Draw.Scale(40, Scale_Round), Vars::Menu::Theme::Active.Value, Vars::Menu::Theme::Background.Value, ALIGN_TOP, sText);
 }

@@ -18,7 +18,10 @@ private:
 public:
 	void Run(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUserCmd* pCmd, bool* pSendPacket);
 
+	void Draw(CTFPlayer* pLocal);
+
 	int m_iGoal = 0;
+	int m_iAutoReason = 0; // 0 none, 1 sniper aiming, 2 enemy close
 };
 
 ADD_FEATURE(CFakeLag, FakeLag);

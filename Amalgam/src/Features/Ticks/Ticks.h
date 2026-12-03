@@ -49,6 +49,7 @@ public:
 
 	bool m_bDoubletap = false;
 	bool m_bWarp = false;
+	bool m_bForceWarp = false; // warp requested by a feature (warp backstab) for the next move
 	bool m_bRecharge = false;
 	bool m_bAntiWarp = false;
 	bool m_bSpeedhack = false;

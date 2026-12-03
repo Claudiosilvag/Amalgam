@@ -104,9 +104,10 @@ bool CAutoDetonate::CheckEntity(CBaseEntity* pEntity, CTFPlayer* pLocal, CTFWeap
 	return true;
 }
 
-bool CAutoDetonate::CheckEntities(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUserCmd* pCmd, CBaseEntity* pProjectile, float flRadius, Vec3 vOrigin)
+bool CAutoDetonate::CheckEntities(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUserCmd* pCmd, CBaseEntity* pProjectile, float flRadius, Vec3 vOrigin, float flFullRadius, bool* pLethal)
 {
 	flRadius -= 1;
+	bool bHit = false;
 	
 	CBaseEntity* pEntity;
 	for (CEntitySphereQuery sphere(vOrigin, flRadius);
@@ -121,11 +122,33 @@ bool CAutoDetonate::CheckEntities(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUs
 		if (Vars::Aimbot::Projectile::AutoDetonate.Value & Vars::Aimbot::Projectile::AutoDetonateEnum::IgnoreInvisible && pEntity->IsPlayer() && pEntity->As<CTFPlayer>()->IsInvisible(Vars::Aimbot::General::IgnoreInvisible.Value / 100.f))
 			continue;
 
-		if (CheckEntity(pEntity, pLocal, pWeapon, pCmd, pProjectile, flRadius, vOrigin))
+		if (!CheckEntity(pEntity, pLocal, pWeapon, pCmd, pProjectile, flRadius, vOrigin))
+			continue;
+
+		if (!pLethal)
 			return true;
+		bHit = true;
+
+		// estimate the sticky damage: 120 base, linear falloff to 50% at the edge of the blast, crits x3 without falloff
+		const int iHealth = pEntity->IsPlayer() ? pEntity->As<CTFPlayer>()->m_iHealth()
+			: pEntity->IsBuilding() ? pEntity->As<CBaseObject>()->m_iHealth() : 0;
+		if (iHealth <= 0)
+			continue;
+
+		float flDamage = SDK::AttribHookValue(120.f, "mult_dmg", pWeapon);
+		if (pProjectile->As<CTFGrenadePipebombProjectile>()->m_bCritical())
+			flDamage *= 3.f;
+		else if (flFullRadius > 0.f)
+			flDamage *= 1.f - 0.5f * std::clamp(vOrigin.DistTo(pEntity->GetCenter()) / flFullRadius, 0.f, 1.f);
+
+		if (flDamage >= iHealth * 1.1f) // 10% safety margin
+		{
+			*pLethal = true;
+			return true;
+		}
 	}
 
-	return false;
+	return bHit;
 }
 
 bool CAutoDetonate::CheckTargets(CTFPlayer* pLocal, EntityEnum::EntityEnum eGroup, float flRadiusScale, CUserCmd* pCmd)
@@ -133,6 +156,11 @@ bool CAutoDetonate::CheckTargets(CTFPlayer* pLocal, EntityEnum::EntityEnum eGrou
 	auto& vProjectiles = H::Entities.GetGroup(eGroup);
 	if (vProjectiles.empty())
 		return false;
+
+	// only detonate stickies once enough of them would catch a target, or right away if one alone kills
+	const int iRequired = eGroup == EntityEnum::LocalStickies ? std::max(Vars::Aimbot::Projectile::MinStickies.Value, 1) : 1;
+	const bool bCheckLethal = iRequired > 1 && Vars::Aimbot::Projectile::LethalSingleSticky.Value;
+	int iHits = 0;
 
 	float flLatency = F::Backtrack.GetReal();
 	for (auto pProjectile : vProjectiles)
@@ -144,10 +172,14 @@ bool CAutoDetonate::CheckTargets(CTFPlayer* pLocal, EntityEnum::EntityEnum eGrou
 
 		PredictPlayers(pLocal, flLatency);
 		bool bCheck = CheckEntities(pLocal, pWeapon, nullptr, pProjectile, flRadius, GetOrigin(pProjectile, eGroup, flLatency));
+		bool bLethal = false;
+		float flFullRadius = 1.f;
+		if (bCheckLethal && !GetRadius(eGroup, pProjectile, flFullRadius, pWeapon))
+			flFullRadius = 0.f;
 		PredictPlayers(pLocal, 0.f);
-		bCheck &= CheckEntities(pLocal, pWeapon, pCmd, pProjectile, flRadius, GetOrigin(pProjectile, eGroup));
+		bCheck &= CheckEntities(pLocal, pWeapon, pCmd, pProjectile, flRadius, GetOrigin(pProjectile, eGroup), flFullRadius, bCheckLethal ? &bLethal : nullptr);
 		RestorePlayers();
-		if (bCheck)
+		if (bCheck && (++iHits >= iRequired || bLethal))
 			return true;
 	}
 
