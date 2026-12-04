@@ -5,6 +5,7 @@
 #include "../../EnginePrediction/EnginePrediction.h"
 #include "../../World/World.h"
 #include "../AutoAirblast/AutoAirblast.h"
+#include "../AutoHeal/AutoHeal.h"
 #include "../../AntiCheatCompatibility/AntiCheatCompatibility.h"
 #include <numeric>
 
@@ -48,13 +49,21 @@ static inline std::vector<Target_t> GetTargets(CTFPlayer* pLocal, CTFWeaponBase*
 		if (Vars::Aimbot::Projectile::Modifiers.Value & Vars::Aimbot::Projectile::ModifiersEnum::TargetDormant)
 			iFunctionFlags &= ~ShouldIgnoreEnum::Dormant;
 
+		// emergency heal: only the teammate about to die (or burning), wherever we're looking
+		const int iEmergency = pWeapon->GetWeaponID() == TF_WEAPON_CROSSBOW ? F::AutoHeal.m_iEmergencyArrow : 0;
+		if (iEmergency)
+			eGroup = EntityEnum::PlayerTeam;
+
 		for (auto pEntity : H::Entities.GetGroup(eGroup))
 		{
+			if (iEmergency && pEntity->entindex() != iEmergency)
+				continue;
+
 			if (F::AimbotGlobal.ShouldIgnore(pEntity, pLocal, pWeapon, iFunctionFlags))
 				continue;
 
 			bool bTeam = pEntity->m_iTeamNum() == pLocal->m_iTeamNum();
-			if (bTeam && bHeal)
+			if (bTeam && bHeal && !iEmergency)
 			{
 				if (pEntity->As<CTFPlayer>()->m_iHealth() >= pEntity->As<CTFPlayer>()->GetMaxHealth()
 					|| Vars::Aimbot::Healing::HealPriority.Value == Vars::Aimbot::Healing::HealPriorityEnum::FriendsOnly && !H::Entities.IsFriend(pEntity->entindex()) && !H::Entities.InParty(pEntity->entindex()))
@@ -63,7 +72,14 @@ static inline std::vector<Target_t> GetTargets(CTFPlayer* pLocal, CTFWeaponBase*
 
 			float flFOVTo; Vec3 vPos, vAngleTo;
 			if (!F::AimbotGlobal.PlayerBoneInFOV(pEntity->As<CTFPlayer>(), vLocalPos, vLocalAngles, flFOVTo, vPos, vAngleTo))
-				continue;
+			{
+				if (!iEmergency)
+					continue;
+
+				vPos = pEntity->GetCenter();
+				vAngleTo = Math::CalcAngle(vLocalPos, vPos);
+				flFOVTo = Math::CalcFov(vLocalAngles, vAngleTo);
+			}
 
 			float flDistTo = vLocalPos.DistToSqr(vPos);
 			int iPriority = F::AimbotGlobal.GetPriority(pEntity->entindex());
@@ -83,7 +99,7 @@ static inline std::vector<Target_t> GetTargets(CTFPlayer* pLocal, CTFWeaponBase*
 			vTargets.emplace_back(pEntity, TargetEnum::Player, vPos, vAngleTo, flFOVTo, flDistTo, iPriority);
 		}
 
-		if (pWeapon->GetWeaponID() == TF_WEAPON_LUNCHBOX)
+		if (pWeapon->GetWeaponID() == TF_WEAPON_LUNCHBOX || iEmergency)
 			return vTargets;
 	}
 

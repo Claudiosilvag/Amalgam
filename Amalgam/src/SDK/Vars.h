@@ -222,6 +222,7 @@ NAMESPACE_BEGIN(Vars)
 		CVar(Line, "Line color", Color_t(255, 255, 255, 255), VISUAL);
 		CVar(LineIgnoreZ, "Line ignore Z color", Color_t(255, 255, 255, 0), VISUAL);
 		CVar(SniperSightline, "Sniper sightline color", Color_t(255, 255, 0, 255), VISUAL);
+		CVar(AlertIndicator, "Alert indicator color", Color_t(230, 255, 0, 255), VISUAL);
 
 		CVar(BoneHitboxEdge, "Bone hitbox edge color", Color_t(255, 255, 255, 255), VISUAL);
 		CVar(BoneHitboxEdgeIgnoreZ, "Bone hitbox edge ignore Z color", Color_t(255, 255, 255, 0), VISUAL);
@@ -408,6 +409,8 @@ NAMESPACE_BEGIN(Vars)
 			CVar(SafestBackstab, "Safest backstab record", false);
 			CVar(BackstabMargin, "Backstab margin", 0.f, SLIDER_CLAMP | SLIDER_PRECISION, 0.f, 20.f, 1.f, "%g deg");
 			CVar(WarpBackstab, "Warp backstab", false);
+			CVar(AutoWhip, "Auto whip", true);
+			CVar(DashIndicator, "Dash indicator", false);
 
 			CVar(SwingTicks, "Swing ticks", 13, NOSAVE | DEBUGVAR | SLIDER_MIN, 0, 14);
 			CVar(SwingPredictLag, "Swing predict lag", true, NOSAVE | DEBUGVAR);
@@ -457,6 +460,8 @@ NAMESPACE_BEGIN(Vars)
 			CVar(ActivateOnVoice, "Activate on voice", false);
 			CVar(AutoUber, "Auto uber", false);
 			CVar(AutoUberHealth, VA_LIST("Uber health", "Auto uber health"), 30, SLIDER_CLAMP, 10, 90, 5, "%i%%");
+			CVar(EmergencyHeal, "Emergency heal", true);
+			CVar(EmergencyHealth, VA_LIST("Emergency health", "Emergency heal health"), 35, SLIDER_CLAMP, 10, 90, 5, "%i%%");
 
 			CVar(AutoVaccinatorBulletScale, "Auto vaccinator bullet scale", 100.f, NOSAVE | DEBUGVAR | SLIDER_MIN | SLIDER_PRECISION, 0.f, 200.f, 10.f, "%g%%");
 			CVar(AutoVaccinatorBlastScale, "Auto vaccinator blast scale", 100.f, NOSAVE | DEBUGVAR | SLIDER_MIN | SLIDER_PRECISION, 0.f, 200.f, 10.f, "%g%%");

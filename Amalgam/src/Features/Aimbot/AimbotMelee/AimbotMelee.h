@@ -26,14 +26,22 @@ private:
 	int m_iDoubletapTicks = 0;
 
 	std::unordered_map<int, std::deque<TickRecord>> m_mRecordMap;
+	TickRecord m_tTeamRecord = {}; // predicted position of a teammate, they aren't lag compensated
 	std::unordered_map<int, std::vector<Vec3>> m_mPaths;
 
 public:
 	void Run(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUserCmd* pCmd);
 	void RunAutoMelee(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUserCmd* pCmd);
 	void RunAutoDash(CTFPlayer* pLocal, CUserCmd* pCmd);
+	int DrawDash(CTFPlayer* pLocal, int iLine); // returns how many alert lines it drew
+
+	static bool IsWhip(CTFWeaponBase* pWeapon);
+	static bool CanWhipTeammate(CTFPlayer* pLocal, CTFPlayer* pPlayer);
 
 	bool m_bAutoMelee = false; // auto melee is engaged, run the melee aimbot even without the aim key
+	bool m_bWhipOnly = false; // auto whip is running the aimbot without the aim key, only target teammates
+	int m_iDashState = 0; // 1 dash, 2 going around, 3 to the back, 4 warp backstab
+	double m_dDashTime = 0.0;
 };
 
 ADD_FEATURE(CAimbotMelee, AimbotMelee);

@@ -33,14 +33,49 @@ void CAimbot::RunAimbot(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUserCmd* pCm
 	switch (eWeaponType)
 	{
 	case EWeaponType::HITSCAN: F::AimbotHitscan.Run(pLocal, pWeapon, pCmd); break;
-	case EWeaponType::PROJECTILE: F::AimbotProjectile.Run(pLocal, pWeapon, pCmd); break;
+	case EWeaponType::PROJECTILE:
+	{
+		// emergency heal with the crossbow: shoot the teammate about to die by itself (silent, auto shoot)
+		const int iAimType = Vars::Aimbot::General::AimType.Value;
+		if (!m_bRunningSecondary && F::AutoHeal.m_iEmergencyArrow && pWeapon->GetWeaponID() == TF_WEAPON_CROSSBOW)
+		{
+			const bool bAutoShoot = Vars::Aimbot::General::AutoShoot.Value;
+			Vars::Aimbot::General::AimType.Value = Vars::Aimbot::General::AimTypeEnum::Silent;
+			Vars::Aimbot::General::AutoShoot.Value = true;
+			F::AimbotProjectile.Run(pLocal, pWeapon, pCmd);
+			Vars::Aimbot::General::AimType.Value = iAimType, Vars::Aimbot::General::AutoShoot.Value = bAutoShoot;
+
+			const bool bShot = pCmd->buttons & IN_ATTACK;
+			F::AutoHeal.m_iEmergencyArrow = 0;
+			if (bShot || !iAimType)
+				break; // shot them (or no aim key held); otherwise let the aim key do its normal thing
+		}
+		F::AimbotProjectile.Run(pLocal, pWeapon, pCmd);
+		break;
+	}
 	case EWeaponType::MELEE:
 	{
 		// auto melee swings by itself: silent aim and auto shoot while it's engaged
 		const bool bAutoMelee = F::AimbotMelee.m_bAutoMelee;
 		const int iAimType = Vars::Aimbot::General::AimType.Value;
 		const bool bAutoShoot = Vars::Aimbot::General::AutoShoot.Value;
-		if (bAutoMelee)
+
+		// auto whip: without the aim key, whip teammates in reach by itself (only teammates, enemies still need the aim key)
+		static bool s_bWhipSwing = false; // the swing in progress was started by auto whip, keep aiming it
+		bool bAutoWhip = false;
+		if (!bAutoMelee && !iAimType && Vars::Aimbot::Melee::AutoWhip.Value && CAimbotMelee::IsWhip(pWeapon)
+			&& pLocal->IsAlive() && !pLocal->IsTaunting())
+		{
+			if (pWeapon->m_flSmackTime() > 0.f)
+				bAutoWhip = s_bWhipSwing;
+			else if (!(pCmd->buttons & IN_ATTACK)) // don't hijack our own swings
+				bAutoWhip = true;
+		}
+		if (pWeapon->m_flSmackTime() < 0.f)
+			s_bWhipSwing = false;
+		F::AimbotMelee.m_bWhipOnly = bAutoWhip;
+
+		if (bAutoMelee || bAutoWhip)
 		{
 			if (!iAimType)
 				Vars::Aimbot::General::AimType.Value = Vars::Aimbot::General::AimTypeEnum::Silent;
@@ -49,7 +84,10 @@ void CAimbot::RunAimbot(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUserCmd* pCm
 
 		F::AimbotMelee.Run(pLocal, pWeapon, pCmd);
 
-		if (bAutoMelee)
+		if (bAutoWhip && pCmd->buttons & IN_ATTACK)
+			s_bWhipSwing = true;
+		F::AimbotMelee.m_bWhipOnly = false;
+		if (bAutoMelee || bAutoWhip)
 			Vars::Aimbot::General::AimType.Value = iAimType, Vars::Aimbot::General::AutoShoot.Value = bAutoShoot;
 		break;
 	}
@@ -80,7 +118,11 @@ void CAimbot::RunMain(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUserCmd* pCmd)
 	F::AutoDetonate.Run(pLocal, pCmd);
 	F::AutoAirblast.Run(pLocal, pWeapon, pCmd);
 	F::AutoHeal.Run(pLocal, pWeapon, pCmd);
+	F::AutoHeal.RunEmergency(pLocal, pWeapon, pCmd);
 	F::AimbotMelee.RunAutoMelee(pLocal, pWeapon, pCmd);
+
+	if (F::AutoHeal.m_bEmergencyMedigun)
+		return; // emergency heal is switching the medigun to someone, don't let the aimbot fight it
 
 	RunAimbot(pLocal, pWeapon, pCmd);
 	RunAimbot(pLocal, pWeapon, pCmd, true);

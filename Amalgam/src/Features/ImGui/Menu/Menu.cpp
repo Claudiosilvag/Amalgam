@@ -250,6 +250,12 @@ void CMenu::MenuAimbot(int iTab)
 						FSlider(Vars::Aimbot::Healing::AutoUberHealth);
 					}
 					PopTransparent();
+					FToggle(Vars::Aimbot::Healing::EmergencyHeal);
+					PushTransparent(!Vars::Aimbot::Healing::EmergencyHeal.Value);
+					{
+						FSlider(Vars::Aimbot::Healing::EmergencyHealth);
+					}
+					PopTransparent();
 				} EndSection();
 				if (Vars::Debug::Options.Value)
 				{
@@ -453,6 +459,8 @@ void CMenu::MenuAimbot(int iTab)
 					FToggle(Vars::Aimbot::Melee::SafestBackstab, FToggleEnum::Left);
 					FToggle(Vars::Aimbot::Melee::WarpBackstab, FToggleEnum::Right);
 					FSlider(Vars::Aimbot::Melee::BackstabMargin);
+					FToggle(Vars::Aimbot::Melee::AutoWhip, FToggleEnum::Left);
+					FToggle(Vars::Aimbot::Melee::DashIndicator, FToggleEnum::Right);
 				} EndSection();
 				if (Section("Spy", 8))
 				{
@@ -506,6 +514,7 @@ void CMenu::MenuAimbot(int iTab)
 					FToggle(Vars::Visuals::Line::TracersEnabled);
 					FColorPicker(Vars::Colors::SniperSightline);
 					FToggle(Vars::Visuals::Line::SniperSightlines);
+					FColorPicker(Vars::Colors::AlertIndicator, FColorPickerEnum::Full);
 					FSlider(Vars::Visuals::Line::DrawDuration);
 				} EndSection();
 				if (Section("Hitbox"))
