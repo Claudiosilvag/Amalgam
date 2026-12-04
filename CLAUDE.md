@@ -6,6 +6,7 @@
 
 - **Antes de programar, primero acordamos un listado de cambios.** Presenta la lista de lo que se va a hacer, espera a que el usuario la apruebe y recién entonces programa. No adelantes código ni cambios de config fuera de lo aprobado.
 - Responde en español.
+- Opciones nuevas: siempre con switch y apagadas por defecto. Excepciones pedidas por el usuario, siempre encendidas: `Auto whip`, `Emergency heal` y `Auto short circuit`. El Triggerbot va siempre apagado por defecto.
 - Nunca modifiques el archivo de config original del usuario: entrega la versión corregida en un archivo nuevo.
 - Avanzamos clase por clase en la config; no adelantes cambios de otras clases.
 
@@ -113,5 +114,8 @@
 ### Pendiente
 - Probado y funcionando (24 nov 2026, build #13 de `master`, PR #5, #6 y #7): la DLL carga tras la actualización de TF2 y Extend queue vuelve a funcionar. El triggerbot (PR #8) también funciona en el juego (26 nov).
 - Falta confirmar en el juego la Detonator, Extinguish team, los lugares prioritarios, Auto rage y la ballesta del Medic con la config v4 (curar compañeros heridos manteniendo Shift).
+- Compilado en verde (4 dic 2026): `master` `12b803a4` con los PR #14 y #15. DLL: https://nightly.link/Claudiosilvag/Amalgam/workflows/msbuild/master/Amalgamx64Release.zip (usar config v13).
+- Falta probar en el juego: PR #12 (Auto dash, Auto fakelag, Sniper sightlines, Flares through grates), PR #13 (Auto uber, Auto disguise, Min stickies, Dash to back, Safest backstab record, Backstab margin, Warp backstab, indicador de fakelag, airblast a Demoknights/über), PR #14 (Whip team, Auto whip, Emergency heal con Medigun y ballesta, indicadores con fuente nueva, Dash indicator) y PR #15 (Auto short circuit, cohetes anticipados y Locking del Wrangler).
+- Wrangler y rango: la sentry sin Wrangler no dispara más allá de 1100 u (límite del servidor, no se puede cambiar desde el cliente); con Wrangler el aimbot ya acepta objetivos hasta 8192 u y los cohetes anticipados hasta 3000 u.
 - Opcional: activar Visuals → UI → Scoreboard utility para poner o quitar la etiqueta Rage con clic derecho en la tabla de puntajes.
 - El usuario va a probar primero a mano las opciones de Trolldier (`Auto rocket jump`, `Retain blastjump`) antes de que las metamos en la config; no tocar la config del Soldier hasta que lo pida.
