@@ -686,12 +686,15 @@ CTFPlayer* CAutoHeal::FindEmergency(CTFPlayer* pLocal, float flRange)
 	return pBest;
 }
 
-void CAutoHeal::AimSilent(CTFPlayer* pLocal, CUserCmd* pCmd, CTFPlayer* pTarget)
+void CAutoHeal::AimSilent(CTFPlayer* pLocal, CUserCmd* pCmd, CTFPlayer* pTarget, bool bChoke)
 {
 	Vec3 vAngles = Math::CalcAngle(pLocal->GetShootPos(), pTarget->GetCenter());
 	SDK::FixMovement(pCmd, vAngles);
 	pCmd->viewangles = vAngles;
-	G::PSilentAngles = true;
+	if (bChoke)
+		G::PSilentAngles = true;
+	else // repeated every tick, choking each one would freeze us for other players
+		G::SilentAngles = true;
 }
 
 void CAutoHeal::EmergencyMedigun(CTFPlayer* pLocal, CWeaponMedigun* pWeapon, CUserCmd* pCmd)
@@ -726,7 +729,7 @@ void CAutoHeal::EmergencyMedigun(CTFPlayer* pLocal, CWeaponMedigun* pWeapon, CUs
 			m_bEmergencyMedigun = true;
 			if (!bToggle)
 			{
-				AimSilent(pLocal, pCmd, pHold);
+				AimSilent(pLocal, pCmd, pHold, false);
 				pCmd->buttons |= IN_ATTACK;
 			}
 			return;

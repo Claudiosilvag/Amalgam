@@ -17,7 +17,7 @@ private:
 	bool IsEmergency(CTFPlayer* pPlayer);
 	CTFPlayer* FindEmergency(CTFPlayer* pLocal, float flRange);
 	void EmergencyMedigun(CTFPlayer* pLocal, CWeaponMedigun* pWeapon, CUserCmd* pCmd);
-	void AimSilent(CTFPlayer* pLocal, CUserCmd* pCmd, CTFPlayer* pTarget);
+	void AimSilent(CTFPlayer* pLocal, CUserCmd* pCmd, CTFPlayer* pTarget, bool bChoke = true);
 
 	int m_iEmergencyHold = 0; // teammate emergency heal put the medigun on
 	double m_dEmergencyStart = 0.0;
