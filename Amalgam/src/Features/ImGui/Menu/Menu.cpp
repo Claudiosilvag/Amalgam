@@ -478,6 +478,17 @@ void CMenu::MenuAimbot(int iTab)
 					}
 					PopTransparent();
 				} EndSection();
+				if (Section("Engineer", 8))
+				{
+					FToggle(Vars::Aimbot::ShortCircuit::AutoShortCircuit);
+					PushTransparent(!Vars::Aimbot::ShortCircuit::AutoShortCircuit.Value);
+					{
+						FToggle(Vars::Aimbot::ShortCircuit::ProtectBuildings, FToggleEnum::Left);
+						FToggle(Vars::Aimbot::ShortCircuit::IgnoreFOV, FToggleEnum::Right);
+						FSlider(Vars::Aimbot::ShortCircuit::MinMetal);
+					}
+					PopTransparent();
+				} EndSection();
 				if (Vars::Debug::Options.Value)
 				{
 					if (Section("##Debug Melee"))

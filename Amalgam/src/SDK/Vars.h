@@ -435,6 +435,13 @@ NAMESPACE_BEGIN(Vars)
 				Scout, Soldier, Pyro, Demoman, Heavy, Engineer, Medic, Sniper, Spy);
 		NAMESPACE_END(Disguise)
 
+		NAMESPACE_BEGIN(ShortCircuit)
+			CVar(AutoShortCircuit, "Auto short circuit", true);
+			CVar(ProtectBuildings, VA_LIST("Protect buildings", "Short circuit protect buildings"), true);
+			CVar(IgnoreFOV, VA_LIST("Ignore FOV", "Short circuit ignore FOV"), false);
+			CVar(MinMetal, VA_LIST("Min metal", "Short circuit min metal"), 65, SLIDER_CLAMP, 65, 200, 5);
+		NAMESPACE_END(ShortCircuit)
+
 		NAMESPACE_BEGIN(Triggerbot)
 			CVar(Enabled, VA_LIST("Enabled", "Triggerbot enabled"), false);
 			CVarEnum(Hitboxes, VA_LIST("Hitboxes", "Triggerbot hitboxes"), 0b1111, DROPDOWN_MULTI, nullptr,
