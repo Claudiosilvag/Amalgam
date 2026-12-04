@@ -117,6 +117,7 @@ void CAimbot::RunMain(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUserCmd* pCmd)
 
 	F::AutoDetonate.Run(pLocal, pCmd);
 	F::AutoAirblast.Run(pLocal, pWeapon, pCmd);
+	F::AutoAirblast.RunShortCircuit(pLocal, pWeapon, pCmd);
 	F::AutoHeal.Run(pLocal, pWeapon, pCmd);
 	F::AutoHeal.RunEmergency(pLocal, pWeapon, pCmd);
 	F::AimbotMelee.RunAutoMelee(pLocal, pWeapon, pCmd);

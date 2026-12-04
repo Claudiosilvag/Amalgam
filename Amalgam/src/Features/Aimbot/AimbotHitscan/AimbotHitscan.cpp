@@ -704,9 +704,107 @@ static inline void DrawVisuals(CTFPlayer* pLocal, Target_t& tTarget, int nWeapon
 	}
 }
 
+// wrangled sentry rockets: aim at the ground where the target will be when the rocket gets there
+// the sentry shoots at the laser dot, so the lead has to land on a surface (only grounded targets)
+// returns 0 nothing, 1 aiming (letting the turret turn), 2 aiming and fire
+int CAimbotHitscan::WranglerRocket(CTFPlayer* pLocal, Target_t& tTarget, Vec3& vAngle)
+{
+	static int s_iLastRockets = 0, s_iHold = 0;
+	static double s_dLastFire = 0.0;
+
+	CObjectSentrygun* pSentry = nullptr;
+	for (auto pEntity : H::Entities.GetGroup(EntityEnum::BuildingTeam))
+	{
+		if (pEntity->IsSentrygun() && pEntity->As<CBaseObject>()->m_hBuilder().GetEntryIndex() == pLocal->entindex())
+		{
+			pSentry = pEntity->As<CObjectSentrygun>();
+			break;
+		}
+	}
+	const double dTime = SDK::PlatFloatTime();
+	if (!pSentry || pSentry->m_bMiniBuilding() || pSentry->m_iUpgradeLevel() < 3 || pSentry->m_bBuilding())
+	{
+		s_iHold = 0;
+		return 0;
+	}
+
+	// rockets have a 3 second refire, notice when one leaves
+	const int iRockets = pSentry->m_iAmmoRockets();
+	if (iRockets < s_iLastRockets)
+		s_dLastFire = dTime, s_iHold = 0;
+	s_iLastRockets = iRockets;
+	if (!iRockets || dTime - s_dLastFire < 2.85
+		|| tTarget.m_iTargetType == TargetEnum::Player && !tTarget.m_pEntity->As<CTFPlayer>()->m_hGroundEntity())
+	{
+		s_iHold = 0;
+		return 0;
+	}
+
+	constexpr float flRocketSpeed = 1100.f, flMaxDist = 3000.f;
+	const Vec3 vRocketPos = pSentry->m_vecOrigin() + Vec3(0.f, 0.f, 50.f);
+	const float flLatency = F::Backtrack.GetReal();
+
+	Vec3 vFeet = tTarget.m_pEntity->m_vecOrigin();
+	if (vRocketPos.DistTo(vFeet) > flMaxDist)
+	{
+		s_iHold = 0;
+		return 0;
+	}
+	if (tTarget.m_iTargetType == TargetEnum::Player)
+	{	// walk them forward until the rocket would reach them
+		MoveStorage tMoveStorage;
+		F::MoveSim.Initialize(tTarget.m_pEntity, tMoveStorage);
+		if (!tMoveStorage.m_bFailed)
+		{
+			for (int i = 1; i <= TIME_TO_TICKS(3.f); i++)
+			{
+				F::MoveSim.RunTick(tMoveStorage);
+				vFeet = tMoveStorage.m_MoveData.m_vecAbsOrigin;
+				if (TICKS_TO_TIME(i) >= flLatency + vRocketPos.DistTo(vFeet) / flRocketSpeed)
+					break;
+			}
+		}
+		F::MoveSim.Restore(tMoveStorage);
+	}
+
+	// the laser has to land on the floor there, and the sentry has to see that spot
+	CGameTrace trace = {};
+	CTraceFilterWorldAndPropsOnly filter = {};
+	const Vec3 vEyePos = pLocal->GetShootPos();
+	const Vec3 vAim = vFeet + Vec3(0.f, 0.f, 1.f);
+	SDK::Trace(vEyePos, vEyePos + (vAim - vEyePos).Normalized() * (vEyePos.DistTo(vAim) + 64.f), MASK_SHOT, &filter, &trace);
+	if (trace.fraction == 1.f || trace.endpos.DistTo(vFeet) > 48.f)
+	{
+		s_iHold = 0;
+		return 0;
+	}
+	const Vec3 vDot = trace.endpos;
+	SDK::Trace(vRocketPos, vDot, MASK_SHOT, &filter, &trace);
+	if (trace.endpos.DistTo(vDot) > 24.f)
+	{
+		s_iHold = 0;
+		return 0;
+	}
+
+	vAngle = Math::CalcAngle(vEyePos, vDot);
+	return ++s_iHold >= TIME_TO_TICKS(0.12f) ? 2 : 1; // give the turret a moment to turn before firing
+}
+
 void CAimbotHitscan::Run(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUserCmd* pCmd)
 {
 	const int nWeaponID = pWeapon->GetWeaponID();
+
+	// silent only turns on the shot tick, but the wrangled turret needs time to turn: keep sending the angle (locking)
+	struct AimTypeRestore_t
+	{
+		int m_iValue = -1;
+		~AimTypeRestore_t() { if (m_iValue != -1) Vars::Aimbot::General::AimType.Value = m_iValue; }
+	} tRestore;
+	if (nWeaponID == TF_WEAPON_LASER_POINTER && Vars::Aimbot::General::AimType.Value == Vars::Aimbot::General::AimTypeEnum::Silent)
+	{
+		tRestore.m_iValue = Vars::Aimbot::General::AimType.Value;
+		Vars::Aimbot::General::AimType.Value = Vars::Aimbot::General::AimTypeEnum::Locking;
+	}
 
 	static int iStaticAimType = Vars::Aimbot::General::AimType.Value;
 	const int iLastAimType = iStaticAimType;
@@ -796,8 +894,17 @@ void CAimbotHitscan::Run(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUserCmd* pC
 					pCmd->buttons &= ~IN_ATTACK;
 				break;
 			case TF_WEAPON_LASER_POINTER:
-				pCmd->buttons |= IN_ATTACK | IN_ATTACK2;
+			{
+				pCmd->buttons |= IN_ATTACK;
+				Vec3 vRocketAngle;
+				if (int iRocket = WranglerRocket(pLocal, tTarget, vRocketAngle))
+				{
+					tTarget.m_vAngleTo = vRocketAngle;
+					if (iRocket == 2)
+						pCmd->buttons |= IN_ATTACK2;
+				}
 				break;
+			}
 			default:
 				pCmd->buttons |= IN_ATTACK;
 			}

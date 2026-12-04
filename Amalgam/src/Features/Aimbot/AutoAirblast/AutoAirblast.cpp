@@ -180,3 +180,119 @@ void CAutoAirblast::Run(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUserCmd* pCm
 		pCmd->buttons |= IN_ATTACK2;
 	}
 }
+// projectile position after flTime seconds, grenades fall with gravity
+static inline Vec3 ProjectileAt(CBaseEntity* pProjectile, const Vec3& vOrigin, const Vec3& vVelocity, float flTime)
+{
+	Vec3 vPos = vOrigin + vVelocity * flTime;
+	if (pProjectile->GetClassID() == ETFClassID::CTFGrenadePipebombProjectile)
+		vPos.z -= 0.5f * SDK::GetGravity() * flTime * flTime;
+	return vPos;
+}
+
+void CAutoAirblast::RunShortCircuit(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUserCmd* pCmd)
+{
+	if (!Vars::Aimbot::ShortCircuit::AutoShortCircuit.Value || !pWeapon || pWeapon->GetWeaponID() != TF_WEAPON_MECHANICAL_ARM
+		|| !G::CanSecondaryAttack || !pLocal->IsAlive() || pLocal->IsTaunting() || pLocal->m_nWaterLevel() >= 3) // doesn't fire underwater
+		return;
+
+	// the orb costs 65 metal, keep at least the minimum for repairs
+	const int iMetal = pLocal->GetAmmoCount(pWeapon->m_iPrimaryAmmoType());
+	if (iMetal < std::max(Vars::Aimbot::ShortCircuit::MinMetal.Value, 65))
+		return;
+
+	// what we protect: ourselves and (optionally) our buildings
+	std::vector<std::pair<Vec3, float>> vProtect = { { pLocal->GetCenter(), 60.f } };
+	if (Vars::Aimbot::ShortCircuit::ProtectBuildings.Value)
+	{
+		for (auto pEntity : H::Entities.GetGroup(EntityEnum::BuildingTeam))
+		{
+			auto pBuilding = pEntity->As<CBaseObject>();
+			if (pBuilding->m_hBuilder().GetEntryIndex() != pLocal->entindex() || pBuilding->m_bCarried() || pBuilding->m_bPlacing())
+				continue;
+			vProtect.emplace_back(pBuilding->GetCenter(), 70.f);
+		}
+	}
+
+	constexpr float flOrbSpeed = 700.f, flOrbRadius = 100.f, flOrbLife = 1.2f, flLookAhead = 1.5f;
+	const Vec3 vEyePos = pLocal->GetShootPos();
+	const float flLatency = std::max(F::Backtrack.GetReal() - 0.03f, 0.f);
+
+	float flBestTime = FLT_MAX;
+	std::optional<Vec3> vBestAim = std::nullopt;
+	for (auto pProjectile : H::Entities.GetGroup(EntityEnum::WorldProjectile))
+	{
+		if (pProjectile->m_iTeamNum() == pLocal->m_iTeamNum())
+			continue;
+
+		switch (pProjectile->GetClassID())
+		{
+		case ETFClassID::CTFProjectile_EnergyRing: // bison and pomson can't be destroyed
+		case ETFClassID::CTFProjectile_MechanicalArmOrb:
+			continue;
+		case ETFClassID::CTFGrenadePipebombProjectile:
+			if (pProjectile->As<CTFGrenadePipebombProjectile>()->m_bTouched() && pProjectile->As<CTFGrenadePipebombProjectile>()->HasStickyEffects())
+				continue; // stuck stickies
+		}
+
+		const Vec3 vVelocity = F::ProjSim.GetVelocity(pProjectile);
+		if (vVelocity.Length() < 50.f)
+			continue;
+		const Vec3 vOrigin = pProjectile->m_vecOrigin();
+
+		// is it coming at something we protect? find when it gets closest
+		float flArrive = FLT_MAX;
+		for (float flTime = 0.f; flTime <= flLookAhead; flTime += TICK_INTERVAL)
+		{
+			const Vec3 vPos = ProjectileAt(pProjectile, vOrigin, vVelocity, flTime);
+			for (auto& [vCenter, flRadius] : vProtect)
+			{
+				if (vPos.DistTo(vCenter) < flRadius + 50.f)
+				{
+					flArrive = flTime;
+					break;
+				}
+			}
+			if (flArrive != FLT_MAX)
+				break;
+		}
+		if (flArrive == FLT_MAX)
+			continue;
+
+		// earliest point the orb can reach before the projectile gets there
+		for (float flTime = TICK_INTERVAL; flTime <= std::min(flOrbLife, flArrive); flTime += TICK_INTERVAL)
+		{
+			const Vec3 vPos = ProjectileAt(pProjectile, vOrigin, vVelocity, flTime + flLatency);
+			const float flDist = vEyePos.DistTo(vPos);
+			if (flDist > flOrbSpeed * flTime + flOrbRadius * 0.8f)
+				continue;
+
+			if (flTime >= flBestTime)
+				break;
+
+			const Vec3 vAngles = Math::CalcAngle(vEyePos, vPos);
+			if (!Vars::Aimbot::ShortCircuit::IgnoreFOV.Value
+				&& Math::CalcFov(I::EngineClient->GetViewAngles(), vAngles) > Vars::Aimbot::General::AimFOV.Value)
+				break;
+
+			// the orb blows up on the first surface it touches, and a wall right in front wastes the metal
+			CGameTrace trace = {};
+			CTraceFilterWorldAndPropsOnly filter = {};
+			SDK::Trace(vEyePos, vEyePos + (vPos - vEyePos).Normalized() * std::max(flDist - flOrbRadius * 0.5f, 64.f), MASK_SOLID, &filter, &trace);
+			if (trace.fraction < 1.f)
+				break;
+
+			flBestTime = flTime, vBestAim = vAngles;
+			break;
+		}
+	}
+
+	if (!vBestAim)
+		return;
+
+	Vec3 vAngles = *vBestAim;
+	SDK::FixMovement(pCmd, vAngles);
+	pCmd->viewangles = vAngles;
+	G::PSilentAngles = true;
+	G::Attacking = true;
+	pCmd->buttons |= IN_ATTACK2;
+}
