@@ -256,6 +256,13 @@ void CMenu::MenuAimbot(int iTab)
 						FSlider(Vars::Aimbot::Healing::EmergencyHealth);
 					}
 					PopTransparent();
+					FToggle(Vars::Aimbot::Healing::AutoArrowTeam);
+					PushTransparent(!Vars::Aimbot::Healing::AutoArrowTeam.Value);
+					{
+						FSlider(Vars::Aimbot::Healing::AutoArrowHealth);
+					}
+					PopTransparent();
+					FToggle(Vars::Aimbot::Healing::ExtinguishThrow);
 				} EndSection();
 				if (Vars::Debug::Options.Value)
 				{
@@ -526,6 +533,13 @@ void CMenu::MenuAimbot(int iTab)
 					FColorPicker(Vars::Colors::SniperSightline);
 					FToggle(Vars::Visuals::Line::SniperSightlines);
 					FColorPicker(Vars::Colors::AlertIndicator, FColorPickerEnum::Full);
+					FToggle(Vars::Visuals::Line::SpyAlert, FToggleEnum::Left);
+					PushTransparent(!Vars::Visuals::Line::SpyAlert.Value);
+					{
+						FToggle(Vars::Visuals::Line::SpyAlertSound, FToggleEnum::Right);
+						FSlider(Vars::Visuals::Line::SpyAlertDistance);
+					}
+					PopTransparent();
 					FSlider(Vars::Visuals::Line::DrawDuration);
 				} EndSection();
 				if (Section("Hitbox"))

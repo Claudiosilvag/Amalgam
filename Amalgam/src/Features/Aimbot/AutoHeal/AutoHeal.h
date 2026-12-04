@@ -15,9 +15,9 @@ private:
 
 	float EmergencySeverity(CTFPlayer* pPlayer);
 	bool IsEmergency(CTFPlayer* pPlayer);
-	CTFPlayer* FindEmergency(CTFPlayer* pLocal, float flRange);
+	CTFPlayer* FindEmergency(CTFPlayer* pLocal, float flRange, bool bBurningOnly = false);
 	void EmergencyMedigun(CTFPlayer* pLocal, CWeaponMedigun* pWeapon, CUserCmd* pCmd);
-	void AimSilent(CTFPlayer* pLocal, CUserCmd* pCmd, CTFPlayer* pTarget);
+	void AimSilent(CTFPlayer* pLocal, CUserCmd* pCmd, CTFPlayer* pTarget, bool bChoke = true);
 
 	int m_iEmergencyHold = 0; // teammate emergency heal put the medigun on
 	double m_dEmergencyStart = 0.0;
@@ -45,7 +45,8 @@ public:
 	void RunEmergency(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUserCmd* pCmd);
 
 	bool m_bEmergencyMedigun = false; // emergency heal is switching the medigun this tick, skip the aimbot
-	int m_iEmergencyArrow = 0; // teammate the crossbow should shoot this tick
+	int m_iEmergencyArrow = 0; // teammate the crossbow (or jarate/mad milk, to put out a fire) should shoot this tick
+	bool m_bTeamArrow = false; // auto arrow team: crossbow heals hurt teammates near the crosshair this tick, without the aim key
 #ifdef DEBUG_VACCINATOR
 	void Draw(CTFPlayer* pLocal);
 #endif

@@ -11,11 +11,12 @@ struct ArrowCache_t
 class COffscreenArrows
 {
 private:
-	void DrawArrowTo(const Vec3& vFromPos, const Vec3& vToPos, Color_t tColor, int iOffset, float flMaxDistance);
-
 	std::unordered_map<CBaseEntity*, ArrowCache_t> m_mCache = {};
+	std::unordered_map<int, double> m_mSpyAlerted = {}; // spy alert: last time each spy was flagged, for the sound
 
 public:
+	void DrawArrowTo(const Vec3& vFromPos, const Vec3& vToPos, Color_t tColor, int iOffset, float flMaxDistance);
+	void DrawSpyAlert(CTFPlayer* pLocal);
 	void Store();
 	void Draw(CTFPlayer* pLocal);
 };

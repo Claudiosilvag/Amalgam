@@ -469,6 +469,9 @@ NAMESPACE_BEGIN(Vars)
 			CVar(AutoUberHealth, VA_LIST("Uber health", "Auto uber health"), 30, SLIDER_CLAMP, 10, 90, 5, "%i%%");
 			CVar(EmergencyHeal, "Emergency heal", true);
 			CVar(EmergencyHealth, VA_LIST("Emergency health", "Emergency heal health"), 35, SLIDER_CLAMP, 10, 90, 5, "%i%%");
+			CVar(AutoArrowTeam, "Auto arrow team", false);
+			CVar(AutoArrowHealth, VA_LIST("Auto arrow health", "Auto arrow team health"), 80, SLIDER_CLAMP, 50, 100, 5, "%i%%");
+			CVar(ExtinguishThrow, "Extinguish throw", false);
 
 			CVar(AutoVaccinatorBulletScale, "Auto vaccinator bullet scale", 100.f, NOSAVE | DEBUGVAR | SLIDER_MIN | SLIDER_PRECISION, 0.f, 200.f, 10.f, "%g%%");
 			CVar(AutoVaccinatorBlastScale, "Auto vaccinator blast scale", 100.f, NOSAVE | DEBUGVAR | SLIDER_MIN | SLIDER_PRECISION, 0.f, 200.f, 10.f, "%g%%");
@@ -689,6 +692,9 @@ NAMESPACE_BEGIN(Vars)
 		NAMESPACE_BEGIN(Line)
 			CVar(TracersEnabled, "Tracers enabled", false, VISUAL);
 			CVar(SniperSightlines, "Sniper sightlines", true, VISUAL);
+			CVar(SpyAlert, "Spy alert", false, VISUAL);
+			CVar(SpyAlertDistance, "Spy alert distance", 300.f, VISUAL | SLIDER_CLAMP | SLIDER_PRECISION, 100.f, 800.f, 25.f);
+			CVar(SpyAlertSound, "Spy alert sound", false, VISUAL);
 			CVar(DrawDuration, VA_LIST("Draw duration", "Line draw duration"), 5.f, VISUAL | SLIDER_MIN | SLIDER_PRECISION, 0.f, 10.f);
 		NAMESPACE_END(Line)
 

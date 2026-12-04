@@ -9,7 +9,6 @@ private:
 	void PreserveBlastJump(CTFPlayer* pLocal);
 	void Unduck(CTFPlayer* pLocal, CUserCmd* pCmd);
 	bool AutoTriggered(CTFPlayer* pLocal, CTFWeaponBase* pWeapon);
-	Color_t AlertColor();
 
 	Vec3 m_vLastPosition = {};
 	bool m_bPreservingBlast = false;
@@ -21,6 +20,7 @@ public:
 
 	int Draw(CTFPlayer* pLocal); // returns how many alert lines it drew
 	void DrawAlert(const char* sText, int iLine); // bold, bright text stacked below the crosshair
+	Color_t AlertColor(); // alert indicator color with a gentle pulse
 
 	int m_iGoal = 0;
 	int m_iAutoReason = 0; // 0 none, 1 sniper aiming, 2 enemy close

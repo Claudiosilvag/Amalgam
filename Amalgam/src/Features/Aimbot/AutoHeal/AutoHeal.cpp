@@ -659,7 +659,7 @@ bool CAutoHeal::IsEmergency(CTFPlayer* pPlayer)
 		|| pPlayer->InCond(TF_COND_BURNING);
 }
 
-CTFPlayer* CAutoHeal::FindEmergency(CTFPlayer* pLocal, float flRange)
+CTFPlayer* CAutoHeal::FindEmergency(CTFPlayer* pLocal, float flRange, bool bBurningOnly)
 {
 	const Vec3 vEyePos = pLocal->GetShootPos();
 	CTFPlayer* pBest = nullptr;
@@ -668,7 +668,7 @@ CTFPlayer* CAutoHeal::FindEmergency(CTFPlayer* pLocal, float flRange)
 	{
 		auto pPlayer = pEntity->As<CTFPlayer>();
 		if (pPlayer == pLocal || pPlayer->IsDormant() || !pPlayer->IsAlive() || pPlayer->IsAGhost()
-			|| pPlayer->InCond(TF_COND_STEALTHED) || !IsEmergency(pPlayer))
+			|| pPlayer->InCond(TF_COND_STEALTHED) || (bBurningOnly ? !pPlayer->InCond(TF_COND_BURNING) : !IsEmergency(pPlayer)))
 			continue;
 
 		if (Vars::Aimbot::Healing::HealPriority.Value == Vars::Aimbot::Healing::HealPriorityEnum::FriendsOnly
@@ -686,12 +686,15 @@ CTFPlayer* CAutoHeal::FindEmergency(CTFPlayer* pLocal, float flRange)
 	return pBest;
 }
 
-void CAutoHeal::AimSilent(CTFPlayer* pLocal, CUserCmd* pCmd, CTFPlayer* pTarget)
+void CAutoHeal::AimSilent(CTFPlayer* pLocal, CUserCmd* pCmd, CTFPlayer* pTarget, bool bChoke)
 {
 	Vec3 vAngles = Math::CalcAngle(pLocal->GetShootPos(), pTarget->GetCenter());
 	SDK::FixMovement(pCmd, vAngles);
 	pCmd->viewangles = vAngles;
-	G::PSilentAngles = true;
+	if (bChoke)
+		G::PSilentAngles = true;
+	else // repeated every tick, choking each one would freeze us for other players
+		G::SilentAngles = true;
 }
 
 void CAutoHeal::EmergencyMedigun(CTFPlayer* pLocal, CWeaponMedigun* pWeapon, CUserCmd* pCmd)
@@ -726,7 +729,7 @@ void CAutoHeal::EmergencyMedigun(CTFPlayer* pLocal, CWeaponMedigun* pWeapon, CUs
 			m_bEmergencyMedigun = true;
 			if (!bToggle)
 			{
-				AimSilent(pLocal, pCmd, pHold);
+				AimSilent(pLocal, pCmd, pHold, false);
 				pCmd->buttons |= IN_ATTACK;
 			}
 			return;
@@ -767,22 +770,37 @@ void CAutoHeal::RunEmergency(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUserCmd
 {
 	m_bEmergencyMedigun = false;
 	m_iEmergencyArrow = 0;
-	if (!Vars::Aimbot::Healing::EmergencyHeal.Value || SDK::FriendlyFire() || !pLocal->IsAlive() || pLocal->IsTaunting())
+	m_bTeamArrow = false;
+	if (SDK::FriendlyFire() || !pLocal->IsAlive() || pLocal->IsTaunting())
 	{
 		m_iEmergencyHold = 0;
 		return;
 	}
 
+	const bool bEmergency = Vars::Aimbot::Healing::EmergencyHeal.Value;
 	switch (pWeapon->GetWeaponID())
 	{
 	case TF_WEAPON_MEDIGUN:
-		EmergencyMedigun(pLocal, pWeapon->As<CWeaponMedigun>(), pCmd);
+		if (bEmergency)
+			EmergencyMedigun(pLocal, pWeapon->As<CWeaponMedigun>(), pCmd);
+		else
+			m_iEmergencyHold = 0;
 		break;
 	case TF_WEAPON_CROSSBOW:
 		m_iEmergencyHold = 0;
-		if (G::CanPrimaryAttack)
+		if (!G::CanPrimaryAttack)
+			break;
+		if (auto pBest = bEmergency ? FindEmergency(pLocal, 2000.f) : nullptr)
+			m_iEmergencyArrow = pBest->entindex();
+		else if (Vars::Aimbot::Healing::AutoArrowTeam.Value && Vars::Aimbot::General::AimType.Value == Vars::Aimbot::General::AimTypeEnum::Off)
+			m_bTeamArrow = true; // without the aim key: only hurt teammates near the crosshair, enemies still need the aim key
+		break;
+	case TF_WEAPON_JAR:
+	case TF_WEAPON_JAR_MILK: // jarate and mad milk put out burning teammates they splash
+		m_iEmergencyHold = 0;
+		if (Vars::Aimbot::Healing::ExtinguishThrow.Value && G::CanPrimaryAttack)
 		{
-			if (auto pBest = FindEmergency(pLocal, 2000.f))
+			if (auto pBest = FindEmergency(pLocal, 1000.f, true))
 				m_iEmergencyArrow = pBest->entindex();
 		}
 		break;

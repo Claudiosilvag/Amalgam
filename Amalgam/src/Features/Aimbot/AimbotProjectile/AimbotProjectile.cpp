@@ -50,8 +50,20 @@ static inline std::vector<Target_t> GetTargets(CTFPlayer* pLocal, CTFWeaponBase*
 			iFunctionFlags &= ~ShouldIgnoreEnum::Dormant;
 
 		// emergency heal: only the teammate about to die (or burning), wherever we're looking
-		const int iEmergency = pWeapon->GetWeaponID() == TF_WEAPON_CROSSBOW ? F::AutoHeal.m_iEmergencyArrow : 0;
+		// (extinguish throw does the same with jarate/mad milk for a burning teammate)
+		int iEmergency = 0;
+		switch (pWeapon->GetWeaponID())
+		{
+		case TF_WEAPON_CROSSBOW:
+		case TF_WEAPON_JAR:
+		case TF_WEAPON_JAR_MILK:
+			iEmergency = F::AutoHeal.m_iEmergencyArrow;
+		}
 		if (iEmergency)
+			eGroup = EntityEnum::PlayerTeam;
+		// auto arrow team: only hurt teammates, inside the aim fov like usual
+		const bool bTeamArrow = !iEmergency && F::AutoHeal.m_bTeamArrow && pWeapon->GetWeaponID() == TF_WEAPON_CROSSBOW;
+		if (bTeamArrow)
 			eGroup = EntityEnum::PlayerTeam;
 
 		for (auto pEntity : H::Entities.GetGroup(eGroup))
@@ -65,7 +77,9 @@ static inline std::vector<Target_t> GetTargets(CTFPlayer* pLocal, CTFWeaponBase*
 			bool bTeam = pEntity->m_iTeamNum() == pLocal->m_iTeamNum();
 			if (bTeam && bHeal && !iEmergency)
 			{
-				if (pEntity->As<CTFPlayer>()->m_iHealth() >= pEntity->As<CTFPlayer>()->GetMaxHealth()
+				auto pPlayer = pEntity->As<CTFPlayer>();
+				if (pPlayer->m_iHealth() >= pPlayer->GetMaxHealth()
+					|| bTeamArrow && pPlayer->m_iHealth() * 100 >= pPlayer->GetMaxHealth() * Vars::Aimbot::Healing::AutoArrowHealth.Value
 					|| Vars::Aimbot::Healing::HealPriority.Value == Vars::Aimbot::Healing::HealPriorityEnum::FriendsOnly && !H::Entities.IsFriend(pEntity->entindex()) && !H::Entities.InParty(pEntity->entindex()))
 					continue;
 			}
@@ -99,7 +113,7 @@ static inline std::vector<Target_t> GetTargets(CTFPlayer* pLocal, CTFWeaponBase*
 			vTargets.emplace_back(pEntity, TargetEnum::Player, vPos, vAngleTo, flFOVTo, flDistTo, iPriority);
 		}
 
-		if (pWeapon->GetWeaponID() == TF_WEAPON_LUNCHBOX || iEmergency)
+		if (pWeapon->GetWeaponID() == TF_WEAPON_LUNCHBOX || iEmergency || bTeamArrow)
 			return vTargets;
 	}
 
