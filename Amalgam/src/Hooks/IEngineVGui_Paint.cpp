@@ -43,6 +43,7 @@ MAKE_HOOK(IEngineVGui_Paint, U::Memory.GetVirtual(I::EngineVGui, 14), void,
 			F::Visuals.DrawPickupTimers();
 			F::ESP.Draw();
 			F::OffscreenArrows.Draw(pLocal);
+			F::OffscreenArrows.DrawSpyAlert(pLocal);
 			F::Aimbot.Draw(pLocal);
 
 #ifdef DEBUG_VACCINATOR

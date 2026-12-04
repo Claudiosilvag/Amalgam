@@ -36,17 +36,29 @@ void CAimbot::RunAimbot(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUserCmd* pCm
 	case EWeaponType::PROJECTILE:
 	{
 		// emergency heal with the crossbow: shoot the teammate about to die by itself (silent, auto shoot)
+		// same for extinguish throw (jarate/mad milk on a burning teammate) and auto arrow team (hurt teammates near the crosshair)
 		const int iAimType = Vars::Aimbot::General::AimType.Value;
-		if (!m_bRunningSecondary && F::AutoHeal.m_iEmergencyArrow && pWeapon->GetWeaponID() == TF_WEAPON_CROSSBOW)
+		bool bAutoHeal = false, bJar = false;
+		switch (pWeapon->GetWeaponID())
+		{
+		case TF_WEAPON_CROSSBOW: bAutoHeal = F::AutoHeal.m_iEmergencyArrow || F::AutoHeal.m_bTeamArrow; break;
+		case TF_WEAPON_JAR:
+		case TF_WEAPON_JAR_MILK: bAutoHeal = bJar = F::AutoHeal.m_iEmergencyArrow != 0; break;
+		}
+		if (!m_bRunningSecondary && bAutoHeal)
 		{
 			const bool bAutoShoot = Vars::Aimbot::General::AutoShoot.Value;
+			const int iSplash = Vars::Aimbot::Projectile::SplashPrediction.Value;
 			Vars::Aimbot::General::AimType.Value = Vars::Aimbot::General::AimTypeEnum::Silent;
 			Vars::Aimbot::General::AutoShoot.Value = true;
+			if (bJar) // jars may pass through teammates, so prefer splashing them
+				Vars::Aimbot::Projectile::SplashPrediction.Value = Vars::Aimbot::Projectile::SplashPredictionEnum::Prefer;
 			F::AimbotProjectile.Run(pLocal, pWeapon, pCmd);
 			Vars::Aimbot::General::AimType.Value = iAimType, Vars::Aimbot::General::AutoShoot.Value = bAutoShoot;
+			Vars::Aimbot::Projectile::SplashPrediction.Value = iSplash;
 
 			const bool bShot = pCmd->buttons & IN_ATTACK;
-			F::AutoHeal.m_iEmergencyArrow = 0;
+			F::AutoHeal.m_iEmergencyArrow = 0, F::AutoHeal.m_bTeamArrow = false;
 			if (bShot || !iAimType)
 				break; // shot them (or no aim key held); otherwise let the aim key do its normal thing
 		}

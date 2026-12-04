@@ -1,6 +1,7 @@
 #include "OffscreenArrows.h"
 
 #include "../Groups/Groups.h"
+#include "../../PacketManip/FakeLag/FakeLag.h"
 
 void COffscreenArrows::DrawArrowTo(const Vec3& vFromPos, const Vec3& vToPos, Color_t tColor, int iOffset, float flMaxDistance)
 {
@@ -76,4 +77,46 @@ void COffscreenArrows::Draw(CTFPlayer* pLocal)
 	Vec3 vLocalPos = pLocal->GetEyePosition();
 	for (auto& [pEntity, tCache] : m_mCache)
 		DrawArrowTo(vLocalPos, pEntity->GetCenter(), tCache.m_tColor, tCache.m_iOffset, tCache.m_flMaxDistance);
+}
+
+void COffscreenArrows::DrawSpyAlert(CTFPlayer* pLocal)
+{	// arrow around the crosshair pointing at enemy spies close by that we can't see (behind or to the sides, cloaked too)
+	if (!Vars::Visuals::Line::SpyAlert.Value || !pLocal->IsAlive())
+	{
+		m_mSpyAlerted.clear();
+		return;
+	}
+
+	const Vec3 vEyePos = pLocal->GetEyePosition();
+	const Vec3 vViewAngles = I::EngineClient->GetViewAngles();
+	const float flRange = Vars::Visuals::Line::SpyAlertDistance.Value;
+	const double dTime = SDK::PlatFloatTime();
+	const Color_t tColor = F::FakeLag.AlertColor();
+
+	bool bNew = false;
+	for (auto pEntity : H::Entities.GetGroup(EntityEnum::PlayerEnemy))
+	{
+		auto pPlayer = pEntity->As<CTFPlayer>();
+		if (pPlayer->IsDormant() || !pPlayer->IsAlive() || pPlayer->IsAGhost() || pPlayer->m_iClass() != TF_CLASS_SPY)
+			continue;
+
+		const Vec3 vCenter = pPlayer->GetCenter();
+		if (vEyePos.DistTo(vCenter) > flRange)
+			continue;
+
+		// in front of us (roughly on screen) we can already see them
+		if (Math::CalcFov(vViewAngles, Math::CalcAngle(vEyePos, vCenter)) < 60.f)
+			continue;
+
+		// full brightness all the way out to the alert distance
+		DrawArrowTo(vEyePos, vCenter, tColor, int(H::Draw.Scale(80, Scale_Round)), flRange / 0.9f);
+
+		auto it = m_mSpyAlerted.find(pPlayer->entindex());
+		if (it == m_mSpyAlerted.end() || dTime - it->second > 2.0)
+			bNew = true;
+		m_mSpyAlerted[pPlayer->entindex()] = dTime;
+	}
+
+	if (bNew && Vars::Visuals::Line::SpyAlertSound.Value)
+		I::EngineClient->ClientCmd_Unrestricted("play buttons/blip1");
 }
