@@ -16,11 +16,14 @@ std::vector<Target_t> CAimbotGlobal::ManageTargets(std::vector<Target_t>(*GetTar
 	{
 		return ComparePriority(a, b);
 	});
+	// teammates to whip also get their own slots, so an enemy in fov but out of reach can't keep them from being checked
+	const bool bWhip = pWeapon && !SDK::FriendlyFire() && SDK::AttribHookValue(0, "speed_buff_ally", pWeapon) > 0;
 	std::vector<Target_t> vManaged = {};
-	size_t iPriorityCount = 0, iRegularCount = 0;
+	size_t iPriorityCount = 0, iRegularCount = 0, iTeamCount = 0;
 	for (auto& tTarget : vTargets)
 	{
-		size_t& iCount = IsPriorityTarget(tTarget) ? iPriorityCount : iRegularCount;
+		const bool bTeammate = bWhip && tTarget.m_iTargetType == TargetEnum::Player && tTarget.m_pEntity->m_iTeamNum() == pLocal->m_iTeamNum();
+		size_t& iCount = bTeammate ? iTeamCount : IsPriorityTarget(tTarget) ? iPriorityCount : iRegularCount;
 		if (iCount < size_t(iMaxTargets))
 			vManaged.push_back(tTarget), iCount++;
 	}

@@ -13,6 +13,15 @@ private:
 	void SwapResistType(CUserCmd* pCmd, int iType);
 	void ActivateResistType(CUserCmd* pCmd, int iType);
 
+	float EmergencySeverity(CTFPlayer* pPlayer);
+	bool IsEmergency(CTFPlayer* pPlayer);
+	CTFPlayer* FindEmergency(CTFPlayer* pLocal, float flRange);
+	void EmergencyMedigun(CTFPlayer* pLocal, CWeaponMedigun* pWeapon, CUserCmd* pCmd);
+	void AimSilent(CTFPlayer* pLocal, CUserCmd* pCmd, CTFPlayer* pTarget);
+
+	int m_iEmergencyHold = 0; // teammate emergency heal put the medigun on
+	double m_dEmergencyStart = 0.0;
+
 	CTFPlayer* m_pLocal = nullptr;
 	CWeaponMedigun* m_pWeapon = nullptr;
 
@@ -33,6 +42,10 @@ private:
 public:
 	void Run(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUserCmd* pCmd);
 	void Event(IGameEvent* pEvent, uint32_t uHash);
+	void RunEmergency(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUserCmd* pCmd);
+
+	bool m_bEmergencyMedigun = false; // emergency heal is switching the medigun this tick, skip the aimbot
+	int m_iEmergencyArrow = 0; // teammate the crossbow should shoot this tick
 #ifdef DEBUG_VACCINATOR
 	void Draw(CTFPlayer* pLocal);
 #endif

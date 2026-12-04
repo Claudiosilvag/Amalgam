@@ -25,9 +25,14 @@ static inline bool RayHitsBox(const Vec3& vStart, const Vec3& vDir, const Vec3& 
 	return true;
 }
 
-bool CFakeLag::AutoTriggered(CTFPlayer* pLocal)
+bool CFakeLag::AutoTriggered(CTFPlayer* pLocal, CTFWeaponBase* pWeapon)
 {
 	if (!Vars::Fakelag::AutoFakelag.Value || !Vars::Fakelag::AutoTriggers.Value || !pLocal->IsAlive())
+		return false;
+
+	// warp backstab needs the stored ticks, choking would eat them (and fakelag can't choke while they're stored anyway)
+	if (pWeapon && pWeapon->GetWeaponID() == TF_WEAPON_KNIFE
+		&& Vars::Aimbot::Melee::AutoBackstab.Value && Vars::Aimbot::Melee::WarpBackstab.Value)
 		return false;
 
 	const Vec3 vOrigin = pLocal->m_vecOrigin();
@@ -148,7 +153,7 @@ void CFakeLag::Run(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUserCmd* pCmd, bo
 {
 	m_iMode = Vars::Fakelag::Fakelag.Value;
 	m_iAutoReason = 0;
-	if (!m_iMode && AutoTriggered(pLocal))
+	if (!m_iMode && AutoTriggered(pLocal, pWeapon))
 		m_iMode = Vars::Fakelag::FakelagEnum::Adaptive;
 
 	if (!m_iGoal)
@@ -171,15 +176,33 @@ void CFakeLag::Run(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUserCmd* pCmd, bo
 	}
 
 	*pSendPacket = false;
+	if (m_iAutoReason)
+		m_dLastAutoChoke = SDK::PlatFloatTime();
 }
 
-void CFakeLag::Draw(CTFPlayer* pLocal)
-{
-	if (!Vars::Fakelag::AutoFakelag.Value || !Vars::Fakelag::AutoFakelagIndicator.Value
-		|| !m_iAutoReason || Vars::Fakelag::Fakelag.Value || !pLocal->IsAlive())
-		return;
+Color_t CFakeLag::AlertColor()
+{	// gentle pulse between 70% and 100% brightness
+	Color_t tColor = Vars::Colors::AlertIndicator.Value;
+	const float flPulse = 0.85f + 0.15f * sinf(float(fmod(SDK::PlatFloatTime(), 1.0)) * 2.f * Math::PI);
+	tColor.r = byte(tColor.r * flPulse), tColor.g = byte(tColor.g * flPulse), tColor.b = byte(tColor.b * flPulse);
+	return tColor;
+}
 
-	const auto& fFont = H::Fonts.GetFont(FONT_INDICATORS);
-	const char* sText = m_iAutoReason == 1 ? "FAKELAG: SNIPER" : "FAKELAG: ENEMIGO CERCA";
-	H::Draw.StringOutlined(fFont, H::Draw.m_nScreenW / 2, H::Draw.m_nScreenH / 2 + H::Draw.Scale(40, Scale_Round), Vars::Menu::Theme::Active.Value, Vars::Menu::Theme::Background.Value, ALIGN_TOP, sText);
+void CFakeLag::DrawAlert(const char* sText, int iLine)
+{
+	const auto& fFont = H::Fonts.GetFont(FONT_ALERT);
+	const int y = H::Draw.m_nScreenH / 2 + H::Draw.Scale(40, Scale_Round) + iLine * (fFont.m_nTall + H::Draw.Scale(4, Scale_Round));
+	H::Draw.String(fFont, H::Draw.m_nScreenW / 2, y, AlertColor(), ALIGN_TOP, sText);
+}
+
+int CFakeLag::Draw(CTFPlayer* pLocal)
+{
+	// only while the auto fakelag is really choking, not just when a trigger is active
+	if (!Vars::Fakelag::AutoFakelag.Value || !Vars::Fakelag::AutoFakelagIndicator.Value
+		|| !m_iAutoReason || Vars::Fakelag::Fakelag.Value || !pLocal->IsAlive()
+		|| SDK::PlatFloatTime() - m_dLastAutoChoke > 0.25)
+		return 0;
+
+	DrawAlert(m_iAutoReason == 1 ? "FAKELAG: SNIPER" : "FAKELAG: ENEMIGO CERCA", 0);
+	return 1;
 }

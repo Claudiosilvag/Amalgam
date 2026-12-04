@@ -9,6 +9,7 @@ void CFonts::Reload(float flDPI, bool bOutline)
 
 	m_mFonts[FONT_ESP] = { "Verdana", int(12.f * flDPI), iFlags, 0 };
 	m_mFonts[FONT_INDICATORS] = { "Verdana", int(13.f * flDPI), iFlags, 0 };
+	m_mFonts[FONT_ALERT] = { "Verdana", int(20.f * flDPI), FONTFLAG_ANTIALIAS | FONTFLAG_OUTLINE, 800 }; // bold, always outlined, for on-screen alerts
 
 	for (auto& fFont : m_mFonts | std::views::values)
 	{

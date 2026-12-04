@@ -6,6 +6,7 @@
 #include "../../Ticks/Ticks.h"
 #include "../../Visuals/Visuals.h"
 #include "../../AntiCheatCompatibility/AntiCheatCompatibility.h"
+#include "../../PacketManip/FakeLag/FakeLag.h"
 
 static inline bool AimFriendlyBuilding(CBaseObject* pBuilding)
 {
@@ -22,6 +23,16 @@ static inline bool AimFriendlyBuilding(CBaseObject* pBuilding)
 	return false;
 }
 
+bool CAimbotMelee::IsWhip(CTFWeaponBase* pWeapon)
+{	// disciplinary action, hitting a teammate speeds both of us up
+	return pWeapon && !SDK::FriendlyFire() && SDK::AttribHookValue(0, "speed_buff_ally", pWeapon) > 0;
+}
+
+bool CAimbotMelee::CanWhipTeammate(CTFPlayer* pLocal, CTFPlayer* pPlayer)
+{	// don't waste swings on teammates that already have the speed boost
+	return pPlayer != pLocal && pPlayer->IsAlive() && !pPlayer->IsAGhost() && !pPlayer->InCond(TF_COND_SPEED_BOOST);
+}
+
 static inline std::vector<Target_t> GetTargets(CTFPlayer* pLocal, CTFWeaponBase* pWeapon)
 {
 	std::vector<Target_t> vTargets;
@@ -29,21 +40,36 @@ static inline std::vector<Target_t> GetTargets(CTFPlayer* pLocal, CTFWeaponBase*
 	const Vec3 vLocalPos = F::Ticks.GetShootPos();
 	const Vec3 vLocalAngles = I::EngineClient->GetViewAngles();
 
-	if (Vars::Aimbot::General::Target.Value & Vars::Aimbot::General::TargetEnum::Players)
+	const bool bWhip = CAimbotMelee::IsWhip(pWeapon);
+	const bool bWhipOnly = F::AimbotMelee.m_bWhipOnly;
+	if (Vars::Aimbot::General::Target.Value & Vars::Aimbot::General::TargetEnum::Players || bWhipOnly)
 	{
 		auto eGroup = !SDK::FriendlyFire() || Vars::Aimbot::General::Ignore.Value & Vars::Aimbot::General::IgnoreEnum::Team ? EntityEnum::PlayerEnemy : EntityEnum::PlayerAll;
-		if (Vars::Aimbot::Melee::WhipTeam.Value &&
-			!SDK::FriendlyFire() && SDK::AttribHookValue(0, "speed_buff_ally", pWeapon) > 0)
+		if (bWhip && (Vars::Aimbot::Melee::WhipTeam.Value || Vars::Aimbot::Melee::AutoWhip.Value))
 			eGroup = EntityEnum::PlayerAll;
+		if (bWhipOnly)
+			eGroup = EntityEnum::PlayerTeam;
 
 		for (auto pEntity : H::Entities.GetGroup(eGroup))
 		{
 			if (F::AimbotGlobal.ShouldIgnore(pEntity, pLocal, pWeapon))
 				continue;
 
+			const bool bWhipTeammate = bWhip && pEntity->m_iTeamNum() == pLocal->m_iTeamNum();
+			if (bWhipTeammate && !CAimbotMelee::CanWhipTeammate(pLocal, pEntity->As<CTFPlayer>()))
+				continue;
+
 			float flFOVTo; Vec3 vPos, vAngleTo;
 			if (!F::AimbotGlobal.PlayerBoneInFOV(pEntity->As<CTFPlayer>(), vLocalPos, vLocalAngles, flFOVTo, vPos, vAngleTo))
-				continue;
+			{
+				if (!bWhipTeammate || !Vars::Aimbot::Melee::AutoWhip.Value)
+					continue;
+
+				// teammates next to or behind us still get whipped, it's a silent swing
+				vPos = pEntity->GetCenter();
+				vAngleTo = Math::CalcAngle(vLocalPos, vPos);
+				flFOVTo = Math::CalcFov(vLocalAngles, vAngleTo);
+			}
 
 			float flDistTo = vLocalPos.DistToSqr(vPos);
 			bool bTeam = pEntity->m_iTeamNum() == pLocal->m_iTeamNum();
@@ -53,6 +79,9 @@ static inline std::vector<Target_t> GetTargets(CTFPlayer* pLocal, CTFWeaponBase*
 			vTargets.emplace_back(pEntity, TargetEnum::Player, vPos, vAngleTo, flFOVTo, flDistTo, iPriority);
 		}
 	}
+
+	if (bWhipOnly)
+		return vTargets;
 
 	{
 		auto eGroup = EntityEnum::Invalid;
@@ -343,8 +372,22 @@ int CAimbotMelee::CanHit(Target_t& tTarget, CTFPlayer* pLocal, CTFWeaponBase* pW
 	Vec3 vSwingMaxs = { flHull, flHull, flHull };
 	auto& vSimRecords = m_mRecordMap[tTarget.m_pEntity->entindex()];
 
+	// the server doesn't lag compensate teammates, so backtrack records would miss them:
+	// aim where they'll be when the swing lands instead (our latency + the swing delay)
+	const bool bTeammate = tTarget.m_iTargetType == TargetEnum::Player && tTarget.m_pEntity->m_iTeamNum() == pLocal->m_iTeamNum() && !SDK::FriendlyFire();
+
 	std::vector<TickRecord*> vRecords = {};
-	if (F::Backtrack.GetRecords(tTarget.m_pEntity, vRecords))
+	if (bTeammate)
+	{
+		auto pPlayer = tTarget.m_pEntity->As<CTFPlayer>();
+		const float flTime = F::Backtrack.GetReal() + TICKS_TO_TIME(m_iSwingTicks);
+		const Vec3 vOrigin = SDK::PredictOrigin(pPlayer->m_vecOrigin(), pPlayer->m_vecVelocity(), flTime, true,
+			pPlayer->m_vecMins() + PLAYER_ORIGIN_COMPRESSION, pPlayer->m_vecMaxs() - PLAYER_ORIGIN_COMPRESSION, pPlayer->SolidMask());
+		m_tTeamRecord = { pPlayer->m_flSimulationTime(), vOrigin, pPlayer->m_vecMins(), pPlayer->m_vecMaxs() };
+		pPlayer->SetupBones(m_tTeamRecord.m_aBones, MAXSTUDIOBONES, BONE_USED_BY_ANYTHING, pPlayer->m_flSimulationTime()); // only for visuals
+		vRecords = { &m_tTeamRecord };
+	}
+	else if (F::Backtrack.GetRecords(tTarget.m_pEntity, vRecords))
 	{
 		std::vector<int> vTimeMods = {};
 		switch (Vars::Aimbot::Melee::SwingValidateMode.Value)
@@ -441,7 +484,7 @@ int CAimbotMelee::CanHit(Target_t& tTarget, CTFPlayer* pLocal, CTFWeaponBase* pW
 		if (bReturn)
 		{
 			tTarget.m_pRecord = pRecord;
-			tTarget.m_bBacktrack = tTarget.m_iTargetType == TargetEnum::Player;
+			tTarget.m_bBacktrack = tTarget.m_iTargetType == TargetEnum::Player && !bTeammate;
 			
 			return true;
 		}
@@ -959,11 +1002,36 @@ void CAimbotMelee::RunAutoDash(CTFPlayer* pLocal, CUserCmd* pCmd)
 	if (!vBestPos)
 		return;
 
+	int iState = 0;
 	if (bWarp && vBestBack && vOrigin.DistTo2D(*vBestBack) <= flWarpDist)
 	{	// close enough to cover the distance with the stored ticks, warp straight to their back
 		SDK::WalkTo(pCmd, pLocal, *vBestBack);
 		F::Ticks.m_bForceWarp = true;
+		iState = 4;
 	}
 	else if (bDash)
+	{
 		SDK::WalkTo(pCmd, pLocal, *vBestPos);
+		iState = !vBestBack ? 1 : vBestPos->DistTo2D(*vBestBack) > 1.f ? 2 : 3;
+	}
+
+	if (iState)
+		m_iDashState = iState, m_dDashTime = SDK::PlatFloatTime();
+}
+
+int CAimbotMelee::DrawDash(CTFPlayer* pLocal, int iLine)
+{
+	if (!Vars::Aimbot::Melee::DashIndicator.Value || !m_iDashState || !pLocal->IsAlive()
+		|| SDK::PlatFloatTime() - m_dDashTime > 0.25)
+		return 0;
+
+	const char* sText = "DASH";
+	switch (m_iDashState)
+	{
+	case 2: sText = "DASH: RODEANDO"; break;
+	case 3: sText = "DASH: ESPALDA"; break;
+	case 4: sText = "WARP BACKSTAB"; break;
+	}
+	F::FakeLag.DrawAlert(sText, iLine);
+	return 1;
 }

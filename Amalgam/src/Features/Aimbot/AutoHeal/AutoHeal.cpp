@@ -645,6 +645,152 @@ void CAutoHeal::Run(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUserCmd* pCmd)
 	AutoVaccinator(pCmd);
 }
 
+float CAutoHeal::EmergencySeverity(CTFPlayer* pPlayer)
+{	// fraction of health left, lower is worse; burning counts as a bit worse since it keeps hurting
+	float flSeverity = float(pPlayer->m_iHealth()) / std::max(pPlayer->GetMaxHealth(), 1);
+	if (pPlayer->InCond(TF_COND_BURNING))
+		flSeverity -= 0.1f;
+	return flSeverity;
+}
+
+bool CAutoHeal::IsEmergency(CTFPlayer* pPlayer)
+{
+	return pPlayer->m_iHealth() * 100 <= std::max(pPlayer->GetMaxHealth(), 1) * Vars::Aimbot::Healing::EmergencyHealth.Value
+		|| pPlayer->InCond(TF_COND_BURNING);
+}
+
+CTFPlayer* CAutoHeal::FindEmergency(CTFPlayer* pLocal, float flRange)
+{
+	const Vec3 vEyePos = pLocal->GetShootPos();
+	CTFPlayer* pBest = nullptr;
+	float flBestSeverity = FLT_MAX;
+	for (auto pEntity : H::Entities.GetGroup(EntityEnum::PlayerTeam))
+	{
+		auto pPlayer = pEntity->As<CTFPlayer>();
+		if (pPlayer == pLocal || pPlayer->IsDormant() || !pPlayer->IsAlive() || pPlayer->IsAGhost()
+			|| pPlayer->InCond(TF_COND_STEALTHED) || !IsEmergency(pPlayer))
+			continue;
+
+		if (Vars::Aimbot::Healing::HealPriority.Value == Vars::Aimbot::Healing::HealPriorityEnum::FriendsOnly
+			&& !H::Entities.IsFriend(pPlayer->entindex()) && !H::Entities.InParty(pPlayer->entindex()))
+			continue;
+
+		const Vec3 vCenter = pPlayer->GetCenter();
+		if (vEyePos.DistTo(vCenter) > flRange || !SDK::VisPosWorld(pLocal, pPlayer, vEyePos, vCenter, MASK_SHOT))
+			continue;
+
+		const float flSeverity = EmergencySeverity(pPlayer);
+		if (flSeverity < flBestSeverity)
+			pBest = pPlayer, flBestSeverity = flSeverity;
+	}
+	return pBest;
+}
+
+void CAutoHeal::AimSilent(CTFPlayer* pLocal, CUserCmd* pCmd, CTFPlayer* pTarget)
+{
+	Vec3 vAngles = Math::CalcAngle(pLocal->GetShootPos(), pTarget->GetCenter());
+	SDK::FixMovement(pCmd, vAngles);
+	pCmd->viewangles = vAngles;
+	G::PSilentAngles = true;
+}
+
+void CAutoHeal::EmergencyMedigun(CTFPlayer* pLocal, CWeaponMedigun* pWeapon, CUserCmd* pCmd)
+{
+	auto pCurrent = pWeapon->m_hHealingTarget().Get();
+	auto pCurrentPlayer = pCurrent && pCurrent->IsPlayer() ? pCurrent->As<CTFPlayer>() : nullptr;
+	if (pWeapon->m_bChargeRelease())
+	{	// don't take the uber away from whoever has it
+		m_iEmergencyHold = 0;
+		return;
+	}
+
+	static auto tf_medigun_autoheal = H::ConVars.FindVar("tf_medigun_autoheal");
+	const bool bToggle = tf_medigun_autoheal && tf_medigun_autoheal->GetBool(); // click toggles healing instead of holding
+	const double dTime = SDK::PlatFloatTime();
+
+	// stay on the teammate we switched to until they're back at full health
+	if (m_iEmergencyHold)
+	{
+		auto pHold = I::ClientEntityList->GetClientEntity(m_iEmergencyHold)->As<CTFPlayer>();
+		if (!pHold || pHold->IsDormant() || !pHold->IsAlive())
+			m_iEmergencyHold = 0;
+		else if (pCurrent == pHold)
+		{
+			if (pHold->m_iHealth() >= pHold->GetMaxHealth())
+				m_iEmergencyHold = 0;
+			else if (!bToggle)
+				pCmd->buttons |= IN_ATTACK;
+		}
+		else if (dTime - m_dEmergencyStart < 0.5)
+		{	// still locking on, keep at it
+			m_bEmergencyMedigun = true;
+			if (!bToggle)
+			{
+				AimSilent(pLocal, pCmd, pHold);
+				pCmd->buttons |= IN_ATTACK;
+			}
+			return;
+		}
+		else
+			m_iEmergencyHold = 0;
+	}
+
+	auto pBest = FindEmergency(pLocal, 420.f); // a bit under the medigun range
+	if (!pBest || pBest == pCurrent)
+		return;
+
+	// only switch when they're clearly worse off, so we don't bounce between patients
+	if (pCurrentPlayer && pCurrentPlayer->m_iTeamNum() == pLocal->m_iTeamNum()
+		&& EmergencySeverity(pBest) + 0.15f >= EmergencySeverity(pCurrentPlayer))
+		return;
+	if (pCurrent && bToggle)
+		return; // releasing a toggled medigun could leave it off, only pick a patient when not healing anyone
+
+	m_bEmergencyMedigun = true;
+	if (pCurrent && G::LastUserCmd->buttons & IN_ATTACK)
+	{	// let go for a tick so the medigun picks a new target
+		pCmd->buttons &= ~IN_ATTACK;
+		return;
+	}
+	if (bToggle && G::LastUserCmd->buttons & IN_ATTACK)
+	{	// need a fresh click to start healing
+		pCmd->buttons &= ~IN_ATTACK;
+		return;
+	}
+
+	AimSilent(pLocal, pCmd, pBest);
+	pCmd->buttons |= IN_ATTACK;
+	m_iEmergencyHold = pBest->entindex(), m_dEmergencyStart = dTime;
+}
+
+void CAutoHeal::RunEmergency(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUserCmd* pCmd)
+{
+	m_bEmergencyMedigun = false;
+	m_iEmergencyArrow = 0;
+	if (!Vars::Aimbot::Healing::EmergencyHeal.Value || SDK::FriendlyFire() || !pLocal->IsAlive() || pLocal->IsTaunting())
+	{
+		m_iEmergencyHold = 0;
+		return;
+	}
+
+	switch (pWeapon->GetWeaponID())
+	{
+	case TF_WEAPON_MEDIGUN:
+		EmergencyMedigun(pLocal, pWeapon->As<CWeaponMedigun>(), pCmd);
+		break;
+	case TF_WEAPON_CROSSBOW:
+		m_iEmergencyHold = 0;
+		if (G::CanPrimaryAttack)
+		{
+			if (auto pBest = FindEmergency(pLocal, 2000.f))
+				m_iEmergencyArrow = pBest->entindex();
+		}
+		break;
+	default:
+		m_iEmergencyHold = 0;
+	}
+}
+
 void CAutoHeal::Event(IGameEvent* pEvent, uint32_t uHash)
 {
 	switch (uHash)
