@@ -3,6 +3,7 @@
 #include "../AimbotProjectile/AimbotProjectile.h"
 #include "../../Simulation/ProjectileSimulation/ProjectileSimulation.h"
 #include "../../Backtrack/Backtrack.h"
+#include "../../Output/Output.h"
 
 static inline bool ShouldTarget(CBaseEntity* pProjectile, CTFPlayer* pLocal)
 {
@@ -121,6 +122,7 @@ void CAutoAirblast::Run(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUserCmd* pCm
 				SDK::FixMovement(pCmd, vAngles);
 				pCmd->viewangles = vAngles;
 				G::PSilentAngles = true;
+				F::Output.Automation("Auto airblast", std::format("apaga a {}", F::Output.PlayerName(pPlayer->entindex())));
 				break;
 			}
 		}
@@ -169,6 +171,8 @@ void CAutoAirblast::Run(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUserCmd* pCm
 				SDK::FixMovement(pCmd, vAngles);
 				pCmd->viewangles = vAngles;
 				G::PSilentAngles = true;
+				const bool bUber = Vars::Aimbot::Projectile::AutoAirblast.Value & Vars::Aimbot::Projectile::AutoAirblastEnum::UberchargedEnemies && pPlayer->IsUbered();
+				F::Output.Automation("Auto airblast", std::format("empuja a {} ({})", F::Output.PlayerName(pPlayer->entindex()), bUber ? "uber" : "demoknight"));
 				break;
 			}
 		}
@@ -180,13 +184,34 @@ void CAutoAirblast::Run(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUserCmd* pCm
 		pCmd->buttons |= IN_ATTACK2;
 	}
 }
-// projectile position after flTime seconds, grenades fall with gravity
+// projectile position after flTime seconds, each type falls with its own gravity
+// (none for rockets, some for arrows and flares, full for grenades, jars, cleavers and balls)
 static inline Vec3 ProjectileAt(CBaseEntity* pProjectile, const Vec3& vOrigin, const Vec3& vVelocity, float flTime)
 {
 	Vec3 vPos = vOrigin + vVelocity * flTime;
-	if (pProjectile->GetClassID() == ETFClassID::CTFGrenadePipebombProjectile)
-		vPos.z -= 0.5f * SDK::GetGravity() * flTime * flTime;
+	vPos.z -= 0.5f * F::ProjSim.GetGravity(pProjectile) * flTime * flTime;
 	return vPos;
+}
+
+static inline const char* ProjectileName(CBaseEntity* pProjectile)
+{
+	switch (pProjectile->GetClassID())
+	{
+	case ETFClassID::CTFProjectile_Rocket:
+	case ETFClassID::CTFProjectile_SentryRocket:
+	case ETFClassID::CTFProjectile_EnergyBall: return "cohete";
+	case ETFClassID::CTFGrenadePipebombProjectile: return pProjectile->As<CTFGrenadePipebombProjectile>()->HasStickyEffects() ? "sticky" : "granada";
+	case ETFClassID::CTFProjectile_Arrow:
+	case ETFClassID::CTFProjectile_HealingBolt: return "flecha";
+	case ETFClassID::CTFProjectile_Flare: return "flare";
+	case ETFClassID::CTFProjectile_Jar:
+	case ETFClassID::CTFProjectile_JarMilk:
+	case ETFClassID::CTFProjectile_JarGas: return "frasco";
+	case ETFClassID::CTFProjectile_Cleaver: return "cleaver";
+	case ETFClassID::CTFStunBall:
+	case ETFClassID::CTFBall_Ornament: return "pelota";
+	}
+	return "proyectil";
 }
 
 void CAutoAirblast::RunShortCircuit(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUserCmd* pCmd)
@@ -219,6 +244,7 @@ void CAutoAirblast::RunShortCircuit(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, C
 
 	float flBestTime = FLT_MAX;
 	std::optional<Vec3> vBestAim = std::nullopt;
+	CBaseEntity* pBestProjectile = nullptr;
 	for (auto pProjectile : H::Entities.GetGroup(EntityEnum::WorldProjectile))
 	{
 		if (pProjectile->m_iTeamNum() == pLocal->m_iTeamNum())
@@ -281,7 +307,7 @@ void CAutoAirblast::RunShortCircuit(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, C
 			if (trace.fraction < 1.f)
 				break;
 
-			flBestTime = flTime, vBestAim = vAngles;
+			flBestTime = flTime, vBestAim = vAngles, pBestProjectile = pProjectile;
 			break;
 		}
 	}
@@ -295,4 +321,6 @@ void CAutoAirblast::RunShortCircuit(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, C
 	G::PSilentAngles = true;
 	G::Attacking = true;
 	pCmd->buttons |= IN_ATTACK2;
+	if (pBestProjectile)
+		F::Output.Automation("Auto short circuit", std::format("bola contra {}", ProjectileName(pBestProjectile)));
 }

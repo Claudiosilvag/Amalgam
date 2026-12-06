@@ -454,6 +454,7 @@ void CMenu::MenuAimbot(int iTab)
 					PushTransparent(!Vars::Aimbot::Melee::AutoMelee.Value);
 					{
 						FSlider(Vars::Aimbot::Melee::AutoMeleeDistance);
+						FToggle(Vars::Aimbot::Melee::KeepHealing);
 					}
 					PopTransparent();
 					FToggle(Vars::Aimbot::Melee::AutoDash);
@@ -482,6 +483,7 @@ void CMenu::MenuAimbot(int iTab)
 					PushTransparent(!Vars::Aimbot::Disguise::AutoDisguise.Value);
 					{
 						FDropdown(Vars::Aimbot::Disguise::DisguiseClass);
+						FToggle(Vars::Aimbot::Disguise::DisguiseWhileCloaked);
 					}
 					PopTransparent();
 				} EndSection();
@@ -538,6 +540,20 @@ void CMenu::MenuAimbot(int iTab)
 					{
 						FToggle(Vars::Visuals::Line::SpyAlertSound, FToggleEnum::Right);
 						FSlider(Vars::Visuals::Line::SpyAlertDistance);
+						FToggle(Vars::Visuals::Line::SpyAlertCloaked);
+					}
+					PopTransparent();
+					FToggle(Vars::Visuals::Line::SniperAlert, FToggleEnum::Left);
+					PushTransparent(!Vars::Visuals::Line::SniperAlert.Value);
+					{
+						FToggle(Vars::Visuals::Line::SniperAlertSound, FToggleEnum::Right);
+					}
+					PopTransparent();
+					FToggle(Vars::Visuals::Line::UberAlert, FToggleEnum::Left);
+					PushTransparent(!Vars::Visuals::Line::UberAlert.Value);
+					{
+						FToggle(Vars::Visuals::Line::UberAlertSound, FToggleEnum::Right);
+						FSlider(Vars::Visuals::Line::UberAlertDistance);
 					}
 					PopTransparent();
 					FSlider(Vars::Visuals::Line::DrawDuration);
@@ -2528,6 +2544,11 @@ void CMenu::MenuLogs(int iTab)
 					PushTransparent(!(Vars::Logging::Logs.Value & Vars::Logging::LogsEnum::Resolver));
 					{
 						FDropdown(Vars::Logging::Resolver::LogTo);
+					}
+					PopTransparent();
+					PushTransparent(!(Vars::Logging::Logs.Value & Vars::Logging::LogsEnum::Automation));
+					{
+						FDropdown(Vars::Logging::Automation::LogTo);
 					}
 					PopTransparent();
 				} EndSection();

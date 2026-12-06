@@ -9,6 +9,7 @@
 #include "AutoRocketJump/AutoRocketJump.h"
 #include "../Misc/Misc.h"
 #include "../Visuals/Visuals.h"
+#include "../Output/Output.h"
 
 bool CAimbot::ShouldRun(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUserCmd* pCmd)
 {
@@ -57,7 +58,20 @@ void CAimbot::RunAimbot(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUserCmd* pCm
 			Vars::Aimbot::General::AimType.Value = iAimType, Vars::Aimbot::General::AutoShoot.Value = bAutoShoot;
 			Vars::Aimbot::Projectile::SplashPrediction.Value = iSplash;
 
-			const bool bShot = pCmd->buttons & IN_ATTACK;
+			// only the aimbot finding the teammate and firing counts, not our own attack button
+			const bool bShot = m_bRan;
+			if (bShot && G::AimTarget.m_iEntIndex)
+			{
+				const int iTarget = G::AimTarget.m_iEntIndex;
+				auto pEntity = I::ClientEntityList->GetClientEntity(iTarget);
+				auto pTarget = pEntity && pEntity->GetClassID() == ETFClassID::CTFPlayer ? pEntity->As<CTFPlayer>() : nullptr;
+				const std::string sName = F::Output.PlayerName(iTarget);
+				if (bJar)
+					F::Output.Automation("Extinguish throw", std::format("{} a {} (se quema)", pWeapon->GetWeaponID() == TF_WEAPON_JAR ? "Jarate" : "Mad Milk", sName));
+				else if (pTarget)
+					F::Output.Automation(F::AutoHeal.m_iEmergencyArrow ? "Emergency heal" : "Auto arrow team",
+						std::format("flecha a {} ({}/{})", sName, pTarget->m_iHealth(), pTarget->GetMaxHealth()));
+			}
 			F::AutoHeal.m_iEmergencyArrow = 0, F::AutoHeal.m_bTeamArrow = false;
 			if (bShot || !iAimType)
 				break; // shot them (or no aim key held); otherwise let the aim key do its normal thing
@@ -97,7 +111,11 @@ void CAimbot::RunAimbot(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUserCmd* pCm
 		F::AimbotMelee.Run(pLocal, pWeapon, pCmd);
 
 		if (bAutoWhip && pCmd->buttons & IN_ATTACK)
+		{
+			if (!s_bWhipSwing && G::AimTarget.m_iEntIndex)
+				F::Output.Automation("Auto whip", std::format("azota a {}", F::Output.PlayerName(G::AimTarget.m_iEntIndex)));
 			s_bWhipSwing = true;
+		}
 		F::AimbotMelee.m_bWhipOnly = false;
 		if (bAutoMelee || bAutoWhip)
 			Vars::Aimbot::General::AimType.Value = iAimType, Vars::Aimbot::General::AutoShoot.Value = bAutoShoot;
@@ -124,6 +142,9 @@ void CAimbot::RunMain(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUserCmd* pCmd)
 		G::AimPoint = {};
 
 	F::AutoRocketJump.Run(pLocal, pWeapon, pCmd);
+	F::AimbotHitscan.TrackSentryRockets(pLocal);
+	if (G::OriginalCmd.weaponselect)
+		F::AimbotMelee.ManualSwitch(); // the user picked a weapon by hand, auto melee shouldn't fight it
 	if (!ShouldRun(pLocal, pWeapon, pCmd))
 		return;
 

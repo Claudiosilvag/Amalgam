@@ -29,12 +29,18 @@ private:
 
 	Vec3 m_vEyePos = {};
 
+	int m_iSentryIndex = 0; // our sentry, to notice when it fires a rocket
+	int m_iLastRockets = 0;
+	double m_dLastRocketFire = 0.0;
+	int m_iRocketHold = 0; // ticks the laser has been on the rocket spot (letting the turret turn)
+
 	matrix3x4 m_mMatrix = { { 1, 0, 0, 0 }, { 0, 1, 0, 0 }, { 0, 0, 1, 0 } };
 	matrix3x4 m_mHullMatrix = { { 1, 0, 0, 0 }, { 0, 1, 0, 0 }, { 0, 0, 1, 0 } };
 
 public:
 	void Run(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUserCmd* pCmd);
 	void RunTriggerbot(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUserCmd* pCmd);
+	void TrackSentryRockets(CTFPlayer* pLocal); // every tick, wrangler out or not: notice when our sentry fires a rocket
 };
 
 ADD_FEATURE(CAimbotHitscan, AimbotHitscan);

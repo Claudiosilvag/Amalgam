@@ -6,6 +6,7 @@
 #include "../Aimbot/AutoRocketJump/AutoRocketJump.h"
 #include "../Aimbot/AimbotMelee/AimbotMelee.h"
 #include "../AntiCheatCompatibility/AntiCheatCompatibility.h"
+#include "../Output/Output.h"
 
 void CMisc::RunPre(CTFPlayer* pLocal, CUserCmd* pCmd)
 {
@@ -487,7 +488,11 @@ void CMisc::AutoRage(IGameEvent* pEvent)
 		F::PlayerUtils.m_bSave = true;
 		iRage = int(F::PlayerUtils.m_vTags.size()) - 1;
 	}
+	const bool bNew = !F::PlayerUtils.HasTag(uAccountID, iRage);
+	const std::string sName = F::Output.PlayerName(iAttacker);
 	F::PlayerUtils.AddTag(uAccountID, iRage, true, F::PlayerUtils.GetPlayerName(iAttacker));
+	if (bNew)
+		F::Output.Automation("Auto rage", std::format("{} etiquetado Rage ({} muertes)", sName, m_mRageKills[uAccountID]));
 }
 
 int CMisc::AntiBackstab(CTFPlayer* pLocal, CUserCmd* pCmd, bool bSendPacket)
@@ -723,6 +728,7 @@ void CMisc::AutoDeadRinger(CTFPlayer* pLocal, CUserCmd* pCmd)
 		return;
 	pCmd->buttons |= IN_ATTACK2;
 	s_dLastPressTime = dTime;
+	F::Output.Automation("Auto dead ringer", std::format("listo (vida {}/{})", iHealth, pLocal->GetMaxHealth()));
 }
 
 void CMisc::AutoUber(CTFPlayer* pLocal, CUserCmd* pCmd)
@@ -780,18 +786,32 @@ void CMisc::AutoUber(CTFPlayer* pLocal, CUserCmd* pCmd)
 
 	pCmd->buttons |= IN_ATTACK2;
 	s_dLastPressTime = dTime;
+	if (bLocalDanger)
+		F::Output.Automation("Auto uber", std::format("uber (vida {}/{})", pLocal->m_iHealth(), pLocal->GetMaxHealth()));
+	else
+		F::Output.Automation("Auto uber", std::format("uber por {} (vida {}/{})", F::Output.PlayerName(pPatient->entindex()), pPatient->m_iHealth(), pPatient->GetMaxHealth()));
 }
 
 void CMisc::AutoDisguise(CTFPlayer* pLocal)
 {
 	static double s_dLastTime = 0.0;
+	static bool s_bLogged = false; // report once per undisguised stretch, even if the command keeps failing
 
 	if (!Vars::Aimbot::Disguise::AutoDisguise.Value || !pLocal->IsAlive() || pLocal->IsAGhost()
 		|| pLocal->m_iClass() != TF_CLASS_SPY)
 		return;
 
-	if (pLocal->InCond(TF_COND_DISGUISED) || pLocal->InCond(TF_COND_DISGUISING)
-		|| pLocal->InCond(TF_COND_STEALTHED) || pLocal->InCond(TF_COND_FEIGN_DEATH) || pLocal->IsTaunting())
+	if (pLocal->InCond(TF_COND_DISGUISED) || pLocal->InCond(TF_COND_DISGUISING))
+	{
+		s_bLogged = false;
+		return;
+	}
+	if (pLocal->IsTaunting())
+		return;
+
+	// disguising while cloaked (dead ringer too) is allowed: we come out of the cloak already disguised
+	const bool bCloaked = pLocal->InCond(TF_COND_STEALTHED) || pLocal->InCond(TF_COND_FEIGN_DEATH);
+	if (bCloaked && !Vars::Aimbot::Disguise::DisguiseWhileCloaked.Value)
 		return;
 
 	const double dTime = SDK::PlatFloatTime();
@@ -803,6 +823,12 @@ void CMisc::AutoDisguise(CTFPlayer* pLocal)
 		TF_CLASS_SCOUT, TF_CLASS_SOLDIER, TF_CLASS_PYRO, TF_CLASS_DEMOMAN, TF_CLASS_HEAVY,
 		TF_CLASS_ENGINEER, TF_CLASS_MEDIC, TF_CLASS_SNIPER, TF_CLASS_SPY
 	};
-	const int iClass = aClasses[std::clamp(Vars::Aimbot::Disguise::DisguiseClass.Value, 0, 8)];
-	I::EngineClient->ClientCmd_Unrestricted(std::format("disguise {} -1", iClass).c_str()); // -1 = enemy team
+	static constexpr const char* aNames[] = { "Scout", "Soldier", "Pyro", "Demoman", "Heavy", "Engineer", "Medic", "Sniper", "Spy" };
+	const int iOption = std::clamp(Vars::Aimbot::Disguise::DisguiseClass.Value, 0, 8);
+	I::EngineClient->ClientCmd_Unrestricted(std::format("disguise {} -1", aClasses[iOption]).c_str()); // -1 = enemy team
+	if (!s_bLogged)
+	{
+		F::Output.Automation("Auto disguise", std::format("disfraz de {}{}", aNames[iOption], bCloaked ? " (invisible)" : ""));
+		s_bLogged = true;
+	}
 }

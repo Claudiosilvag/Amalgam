@@ -5,6 +5,7 @@
 #include "../../CritHack/CritHack.h"
 #include "../../Simulation/ProjectileSimulation/ProjectileSimulation.h"
 #include "../AimbotProjectile/AimbotProjectile.h"
+#include "../../Output/Output.h"
 
 static bool ShouldIgnore(CBaseEntity* pEntity, CTFPlayer* pLocal, CTFWeaponBase* pWeapon)
 {
@@ -764,6 +765,8 @@ void CAutoHeal::EmergencyMedigun(CTFPlayer* pLocal, CWeaponMedigun* pWeapon, CUs
 	AimSilent(pLocal, pCmd, pBest);
 	pCmd->buttons |= IN_ATTACK;
 	m_iEmergencyHold = pBest->entindex(), m_dEmergencyStart = dTime;
+	F::Output.Automation("Emergency heal", std::format("{} {} ({}/{})", pCurrent ? "cambia a" : "cura a",
+		F::Output.PlayerName(pBest->entindex()), pBest->m_iHealth(), pBest->GetMaxHealth()));
 }
 
 void CAutoHeal::RunEmergency(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUserCmd* pCmd)
