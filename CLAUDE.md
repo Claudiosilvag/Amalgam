@@ -94,6 +94,14 @@
   - `Uber alert` + `Uber alert sound` + `Uber alert distance` (Visuals → Line, 500–4000 u, 1500): texto `UBER ENEMIGO` (o `KRITZ ENEMIGO`) y flechas hacia enemigos invulnerables (über) o con Kritz (`TF_COND_CRITBOOSTED`) a menos de la distancia. Puede que otras críticas que usan esa misma condición (como las de venganza del Frontier Justice) también salgan como KRITZ. Sonido `common/warning` con cada enemigo nuevo. Código: `COffscreenArrows::DrawUberAlert`.
   - `Disguise while cloaked` (debajo de Auto disguise): también se disfraza estando invisible o con el Dead Ringer activado.
   - Las alertas de texto se apilan debajo de la mira en este orden: Fakelag, Dash, Sniper, Uber.
+- **Config del usuario (6 dic, base para las próximas versiones; copia en el scratchpad como `usuario-6dic.json`)**: la v15 ajustada por el usuario. Cambios respecto a la v15:
+  - Prioritize medic apagado en global y encendido solo en `Sniper → - Hitscan` (14).
+  - Extinguish throw On.
+  - Hitscan Hitboxes del bind 14 = 97 (antes 39).
+  - Auto dash On en global (no solo en `Medic (auto)`).
+  - Quitó el Max simulation time propio del Demoman (bind 8); usa el global de 2,5 s.
+  - Quitó `Splash prediction` Off del bind `- Primary` (25): el Loose Cannon vuelve a usar splash y el double donk deja de funcionar. Confirmar con el usuario si fue a propósito.
+  - Próximas configs: partir de esta, no de la v15.
 - **Config v15** (`default-nueva-v15.json`): igual que la v14 + Keep healing Off (On solo en el bind 26 `Medic (auto)`), Disguise while cloaked Off, Spy alert cloaked Off, Sniper alert Off / sonido Off, Uber alert Off / 1500 / sonido Off y Automation log to Toasts. El registro Automation queda apagado hasta que se marque en Logs.
 - **Config v14** (`default-nueva-v14.json`): igual que la v13 + Auto arrow team Off / 80, Extinguish throw Off, Spy alert Off / 300 / sonido Off.
 - **Config v13** (`default-nueva-v13.json`): igual que la v12 + Auto short circuit On, Protect buildings On, Ignore FOV Off, Min metal 65.
