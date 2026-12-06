@@ -55,9 +55,11 @@ MAKE_HOOK(IEngineVGui_Paint, U::Memory.GetVirtual(I::EngineVGui, 14), void,
 			F::SpectatorList.Draw(pLocal);
 			F::CritHack.Draw(pLocal);
 			F::Ticks.Draw(pLocal);
-			{
-				const int iAlertLines = F::FakeLag.Draw(pLocal);
-				F::AimbotMelee.DrawDash(pLocal, iAlertLines);
+			{	// alert lines stack below the crosshair
+				int iLine = F::FakeLag.Draw(pLocal);
+				iLine += F::AimbotMelee.DrawDash(pLocal, iLine);
+				iLine += F::OffscreenArrows.DrawSniperAlert(pLocal, iLine);
+				F::OffscreenArrows.DrawUberAlert(pLocal, iLine);
 			}
 
 #ifdef DEBUG_INFO

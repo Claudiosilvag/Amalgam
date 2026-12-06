@@ -2,6 +2,7 @@
 
 #include "../../Ticks/Ticks.h"
 #include "../../Aimbot/AutoRocketJump/AutoRocketJump.h"
+#include "../../Output/Output.h"
 
 static inline bool RayHitsBox(const Vec3& vStart, const Vec3& vDir, const Vec3& vMins, const Vec3& vMaxs)
 {
@@ -25,6 +26,19 @@ static inline bool RayHitsBox(const Vec3& vStart, const Vec3& vDir, const Vec3& 
 	return true;
 }
 
+bool CFakeLag::SniperAiming(CTFPlayer* pLocal, CTFPlayer* pPlayer)
+{	// a scoped sniper whose sightline crosses us (a near miss counts) with no wall in between
+	if (pPlayer->m_iClass() != TF_CLASS_SNIPER || !pPlayer->InCond(TF_COND_ZOOMED))
+		return false;
+
+	const Vec3 vOrigin = pLocal->m_vecOrigin();
+	const Vec3 vPad = { 8.f, 8.f, 8.f }; // a bit of leeway so a near miss still counts as aiming at us
+	const Vec3 vEye = pPlayer->m_vecOrigin() + pPlayer->GetViewOffset();
+	Vec3 vForward; Math::AngleVectors(pPlayer->GetEyeAngles(), &vForward);
+	return RayHitsBox(vEye, vForward, vOrigin + pLocal->m_vecMins() - vPad, vOrigin + pLocal->m_vecMaxs() + vPad)
+		&& SDK::VisPosWorld(pPlayer, pLocal, vEye, pLocal->GetCenter(), MASK_SHOT);
+}
+
 bool CFakeLag::AutoTriggered(CTFPlayer* pLocal, CTFWeaponBase* pWeapon)
 {
 	if (!Vars::Fakelag::AutoFakelag.Value || !Vars::Fakelag::AutoTriggers.Value || !pLocal->IsAlive())
@@ -36,8 +50,6 @@ bool CFakeLag::AutoTriggered(CTFPlayer* pLocal, CTFWeaponBase* pWeapon)
 		return false;
 
 	const Vec3 vOrigin = pLocal->m_vecOrigin();
-	const Vec3 vCenter = pLocal->GetCenter();
-	const Vec3 vPad = { 8.f, 8.f, 8.f }; // a bit of leeway so a near miss still counts as aiming at us
 	bool bClose = false;
 	for (auto pEntity : H::Entities.GetGroup(EntityEnum::PlayerEnemy))
 	{
@@ -50,16 +62,10 @@ bool CFakeLag::AutoTriggered(CTFPlayer* pLocal, CTFWeaponBase* pWeapon)
 			bClose = true; // keep looking, a sniper aiming at us is the more important reason
 
 		if (Vars::Fakelag::AutoTriggers.Value & Vars::Fakelag::AutoTriggersEnum::SniperAiming
-			&& pPlayer->m_iClass() == TF_CLASS_SNIPER && pPlayer->InCond(TF_COND_ZOOMED))
+			&& SniperAiming(pLocal, pPlayer))
 		{
-			const Vec3 vEye = pPlayer->m_vecOrigin() + pPlayer->GetViewOffset();
-			Vec3 vForward; Math::AngleVectors(pPlayer->GetEyeAngles(), &vForward);
-			if (RayHitsBox(vEye, vForward, vOrigin + pLocal->m_vecMins() - vPad, vOrigin + pLocal->m_vecMaxs() + vPad)
-				&& SDK::VisPosWorld(pPlayer, pLocal, vEye, vCenter, MASK_SHOT))
-			{
-				m_iAutoReason = 1;
-				return true;
-			}
+			m_iAutoReason = 1;
+			return true;
 		}
 	}
 
@@ -151,6 +157,12 @@ void CFakeLag::Prediction(CTFPlayer* pLocal, CUserCmd* pCmd)
 
 void CFakeLag::Run(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUserCmd* pCmd, bool* pSendPacket)
 {
+	if (m_iLoggedReason && SDK::PlatFloatTime() - m_dLastAutoChoke > 1.0)
+	{
+		F::Output.Automation("Auto fakelag", "desactivado");
+		m_iLoggedReason = 0;
+	}
+
 	m_iMode = Vars::Fakelag::Fakelag.Value;
 	m_iAutoReason = 0;
 	if (!m_iMode && AutoTriggered(pLocal, pWeapon))
@@ -177,7 +189,14 @@ void CFakeLag::Run(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUserCmd* pCmd, bo
 
 	*pSendPacket = false;
 	if (m_iAutoReason)
+	{
 		m_dLastAutoChoke = SDK::PlatFloatTime();
+		if (m_iAutoReason != m_iLoggedReason)
+		{	// report when the auto fakelag starts choking (or its reason changes)
+			F::Output.Automation("Auto fakelag", m_iAutoReason == 1 ? "activado (sniper)" : "activado (enemigo cerca)");
+			m_iLoggedReason = m_iAutoReason;
+		}
+	}
 }
 
 Color_t CFakeLag::AlertColor()

@@ -43,12 +43,13 @@ void CTicks::Recharge(CTFPlayer* pLocal)
 
 void CTicks::Warp()
 {
+	// a forced warp that can't start now is dropped, warp backstab asks again every tick it still wants one
+	const bool bForceWarp = m_bForceWarp;
+	m_bForceWarp = false;
 	if (!m_bGoalReached)
 		return;
 
 	m_bWarp = false;
-	const bool bForceWarp = m_bForceWarp;
-	m_bForceWarp = false;
 	if (!(Vars::Doubletap::Warp.Value || bForceWarp)
 		|| !m_iShiftedTicks || m_bDoubletap || m_bRecharge || m_bSpeedhack)
 		return;

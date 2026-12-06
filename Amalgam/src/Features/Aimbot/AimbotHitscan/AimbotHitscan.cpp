@@ -8,6 +8,7 @@
 #include "../../Visuals/Visuals.h"
 #include "../../AntiCheatCompatibility/AntiCheatCompatibility.h"
 #include "../../Players/PlayerUtils.h"
+#include "../../Output/Output.h"
 
 static inline std::vector<Target_t> GetTargets(CTFPlayer* pLocal, CTFWeaponBase* pWeapon)
 {
@@ -704,39 +705,52 @@ static inline void DrawVisuals(CTFPlayer* pLocal, Target_t& tTarget, int nWeapon
 	}
 }
 
+static inline CObjectSentrygun* GetOwnSentry(CTFPlayer* pLocal)
+{
+	for (auto pEntity : H::Entities.GetGroup(EntityEnum::BuildingTeam))
+	{
+		if (pEntity->IsSentrygun() && pEntity->As<CBaseObject>()->m_hBuilder().GetEntryIndex() == pLocal->entindex())
+			return pEntity->As<CObjectSentrygun>();
+	}
+	return nullptr;
+}
+
+void CAimbotHitscan::TrackSentryRockets(CTFPlayer* pLocal)
+{	// a rocket fired by hand or by the sentry itself also starts the 3 second refire
+	auto pSentry = GetOwnSentry(pLocal);
+	if (!pSentry)
+	{
+		m_iSentryIndex = m_iLastRockets = 0;
+		return;
+	}
+
+	const int iRockets = pSentry->m_iAmmoRockets();
+	if (pSentry->entindex() != m_iSentryIndex)
+		m_iSentryIndex = pSentry->entindex(); // a different sentry, nothing fired yet
+	else if (iRockets < m_iLastRockets)
+		m_dLastRocketFire = SDK::PlatFloatTime(), m_iRocketHold = 0;
+	m_iLastRockets = iRockets;
+}
+
 // wrangled sentry rockets: aim at the ground where the target will be when the rocket gets there
 // the sentry shoots at the laser dot, so the lead has to land on a surface (only grounded targets)
 // returns 0 nothing, 1 aiming (letting the turret turn), 2 aiming and fire
 int CAimbotHitscan::WranglerRocket(CTFPlayer* pLocal, Target_t& tTarget, Vec3& vAngle)
 {
-	static int s_iLastRockets = 0, s_iHold = 0;
-	static double s_dLastFire = 0.0;
-
-	CObjectSentrygun* pSentry = nullptr;
-	for (auto pEntity : H::Entities.GetGroup(EntityEnum::BuildingTeam))
-	{
-		if (pEntity->IsSentrygun() && pEntity->As<CBaseObject>()->m_hBuilder().GetEntryIndex() == pLocal->entindex())
-		{
-			pSentry = pEntity->As<CObjectSentrygun>();
-			break;
-		}
-	}
+	auto pSentry = GetOwnSentry(pLocal);
 	const double dTime = SDK::PlatFloatTime();
 	if (!pSentry || pSentry->m_bMiniBuilding() || pSentry->m_iUpgradeLevel() < 3 || pSentry->m_bBuilding())
 	{
-		s_iHold = 0;
+		m_iRocketHold = 0;
 		return 0;
 	}
 
-	// rockets have a 3 second refire, notice when one leaves
+	// rockets have a 3 second refire (TrackSentryRockets notices every one that leaves)
 	const int iRockets = pSentry->m_iAmmoRockets();
-	if (iRockets < s_iLastRockets)
-		s_dLastFire = dTime, s_iHold = 0;
-	s_iLastRockets = iRockets;
-	if (!iRockets || dTime - s_dLastFire < 2.85
+	if (!iRockets || dTime - m_dLastRocketFire < 2.85
 		|| tTarget.m_iTargetType == TargetEnum::Player && !tTarget.m_pEntity->As<CTFPlayer>()->m_hGroundEntity())
 	{
-		s_iHold = 0;
+		m_iRocketHold = 0;
 		return 0;
 	}
 
@@ -747,7 +761,7 @@ int CAimbotHitscan::WranglerRocket(CTFPlayer* pLocal, Target_t& tTarget, Vec3& v
 	Vec3 vFeet = tTarget.m_pEntity->m_vecOrigin();
 	if (vRocketPos.DistTo(vFeet) > flMaxDist)
 	{
-		s_iHold = 0;
+		m_iRocketHold = 0;
 		return 0;
 	}
 	if (tTarget.m_iTargetType == TargetEnum::Player)
@@ -775,19 +789,19 @@ int CAimbotHitscan::WranglerRocket(CTFPlayer* pLocal, Target_t& tTarget, Vec3& v
 	SDK::Trace(vEyePos, vEyePos + (vAim - vEyePos).Normalized() * (vEyePos.DistTo(vAim) + 64.f), MASK_SHOT, &filter, &trace);
 	if (trace.fraction == 1.f || trace.endpos.DistTo(vFeet) > 48.f)
 	{
-		s_iHold = 0;
+		m_iRocketHold = 0;
 		return 0;
 	}
 	const Vec3 vDot = trace.endpos;
 	SDK::Trace(vRocketPos, vDot, MASK_SHOT, &filter, &trace);
 	if (trace.endpos.DistTo(vDot) > 24.f)
 	{
-		s_iHold = 0;
+		m_iRocketHold = 0;
 		return 0;
 	}
 
 	vAngle = Math::CalcAngle(vEyePos, vDot);
-	return ++s_iHold >= TIME_TO_TICKS(0.12f) ? 2 : 1; // give the turret a moment to turn before firing
+	return ++m_iRocketHold >= TIME_TO_TICKS(0.12f) ? 2 : 1; // give the turret a moment to turn before firing
 }
 
 void CAimbotHitscan::Run(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUserCmd* pCmd)
@@ -901,7 +915,11 @@ void CAimbotHitscan::Run(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUserCmd* pC
 				{
 					tTarget.m_vAngleTo = vRocketAngle;
 					if (iRocket == 2)
+					{
 						pCmd->buttons |= IN_ATTACK2;
+						F::Output.Automation("Wrangler", std::format("cohete a {}", tTarget.m_pEntity->IsPlayer()
+							? F::Output.PlayerName(tTarget.m_pEntity->entindex()) : std::string("una construccion")));
+					}
 				}
 				break;
 			}

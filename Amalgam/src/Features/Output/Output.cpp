@@ -389,3 +389,38 @@ void COutput::ReportResolver(const char* sMessage)
 		ICON_MD_INFO
 	);
 }
+
+std::string COutput::PlayerName(int iIndex)
+{
+	return F::PlayerUtils.GetPlayerName(iIndex, F::PlayerUtils.GetPlayerName(iIndex));
+}
+
+// automatic features (auto uber, emergency heal, auto melee...) report what they just did
+void COutput::Automation(const char* sFeature, const std::string& sText)
+{
+	if (!(Vars::Logging::Logs.Value & Vars::Logging::LogsEnum::Automation))
+		return;
+
+	// the same message at most once per second
+	const double dTime = SDK::PlatFloatTime();
+	const std::string sKey = std::format("{}: {}", sFeature, sText);
+	if (auto it = m_mAutomation.find(sKey); it != m_mAutomation.end() && dTime - it->second < 1.0)
+		return;
+	if (m_mAutomation.size() > 64)
+		std::erase_if(m_mAutomation, [dTime](const auto& tPair) { return dTime - tPair.second >= 1.0; });
+	m_mAutomation[sKey] = dTime;
+
+	std::string sChat = sText; // chat goes through printf, keep percent signs (player names) literal
+	for (size_t i = sChat.find('%'); i != std::string::npos; i = sChat.find('%', i + 2))
+		sChat.insert(i, 1, '%');
+
+	// toasts only show the text, so they get the feature name in front
+	const int iFlags = Vars::Logging::Automation::LogTo.Value;
+	if (iFlags & Vars::Logging::LogToEnum::Toasts)
+		OutputInfo(Vars::Logging::LogToEnum::Toasts, sFeature, sKey.c_str(), "", ICON_MD_INFO);
+	OutputInfo(iFlags & ~Vars::Logging::LogToEnum::Toasts, sFeature,
+		sText.c_str(),
+		std::format("{}{}\x1: {}", s_sYellow, sFeature, sChat).c_str(),
+		ICON_MD_INFO
+	);
+}

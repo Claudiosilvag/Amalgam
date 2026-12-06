@@ -403,6 +403,7 @@ NAMESPACE_BEGIN(Vars)
 			CVar(AutoMelee, "Auto melee", false);
 			CVar(AutoMeleeDistance, "Auto melee distance", 100.f, SLIDER_CLAMP | SLIDER_PRECISION, 50.f, 300.f, 10.f);
 			CVar(AutoMeleeSwitchBack, VA_LIST("Switch back", "Auto melee switch back"), false);
+			CVar(KeepHealing, "Keep healing", false);
 			CVar(AutoDash, "Auto dash", false);
 			CVar(AutoDashRange, VA_LIST("Dash range", "Auto dash range"), 250.f, SLIDER_CLAMP | SLIDER_PRECISION, 100.f, 500.f, 10.f);
 			CVar(DashToBack, "Dash to back", false);
@@ -433,6 +434,7 @@ NAMESPACE_BEGIN(Vars)
 			CVarEnum(DisguiseClass, "Disguise class", 0, NONE, nullptr,
 				VA_LIST("Scout", "Soldier", "Pyro", "Demoman", "Heavy", "Engineer", "Medic", "Sniper", "Spy"),
 				Scout, Soldier, Pyro, Demoman, Heavy, Engineer, Medic, Sniper, Spy);
+			CVar(DisguiseWhileCloaked, "Disguise while cloaked", false);
 		NAMESPACE_END(Disguise)
 
 		NAMESPACE_BEGIN(ShortCircuit)
@@ -695,6 +697,12 @@ NAMESPACE_BEGIN(Vars)
 			CVar(SpyAlert, "Spy alert", false, VISUAL);
 			CVar(SpyAlertDistance, "Spy alert distance", 300.f, VISUAL | SLIDER_CLAMP | SLIDER_PRECISION, 100.f, 800.f, 25.f);
 			CVar(SpyAlertSound, "Spy alert sound", false, VISUAL);
+			CVar(SpyAlertCloaked, "Spy alert cloaked", false, VISUAL);
+			CVar(SniperAlert, "Sniper alert", false, VISUAL);
+			CVar(SniperAlertSound, "Sniper alert sound", false, VISUAL);
+			CVar(UberAlert, "Uber alert", false, VISUAL);
+			CVar(UberAlertDistance, "Uber alert distance", 1500.f, VISUAL | SLIDER_CLAMP | SLIDER_PRECISION, 500.f, 4000.f, 100.f);
+			CVar(UberAlertSound, "Uber alert sound", false, VISUAL);
 			CVar(DrawDuration, VA_LIST("Draw duration", "Line draw duration"), 5.f, VISUAL | SLIDER_MIN | SLIDER_PRECISION, 0.f, 10.f);
 		NAMESPACE_END(Line)
 
@@ -895,8 +903,8 @@ NAMESPACE_BEGIN(Vars)
 
 	NAMESPACE_BEGIN(Logging)
 		CVarEnum(Logs, "Logs", 0b0000011, DROPDOWN_MULTI, "Off",
-			VA_LIST("Vote start", "Vote cast", "Class changes", "Damage", "Cheat detection", "Tags", "Aliases", "Resolver"),
-			VoteStart = 1 << 0, VoteCast = 1 << 1, ClassChanges = 1 << 2, Damage = 1 << 3, CheatDetection = 1 << 4, Tags = 1 << 5, Aliases = 1 << 6, Resolver = 1 << 7);
+			VA_LIST("Vote start", "Vote cast", "Class changes", "Damage", "Cheat detection", "Tags", "Aliases", "Resolver", "Automation"),
+			VoteStart = 1 << 0, VoteCast = 1 << 1, ClassChanges = 1 << 2, Damage = 1 << 3, CheatDetection = 1 << 4, Tags = 1 << 5, Aliases = 1 << 6, Resolver = 1 << 7, Automation = 1 << 8);
 		Enum(LogTo, Toasts = 1 << 0, Chat = 1 << 1, Party = 1 << 2, Console = 1 << 3, Menu = 1 << 4, Debug = 1 << 5);
 		CVarEnum(NotificationPosition, "Notification position", 0, VISUAL, nullptr,
 			VA_LIST("Top left", "Top right", "Bottom left", "Bottom right"),
@@ -943,6 +951,11 @@ NAMESPACE_BEGIN(Vars)
 			CVarValues(LogTo, "Resolver log to", 0b000001, DROPDOWN_MULTI, nullptr,
 				"Toasts", "Chat", "Party", "Console", "Menu", "Debug");
 		NAMESPACE_END(Resolver)
+
+		NAMESPACE_BEGIN(Automation, Logging)
+			CVarValues(LogTo, "Automation log to", 0b000001, DROPDOWN_MULTI, nullptr,
+				"Toasts", "Chat", "Party", "Console", "Menu", "Debug");
+		NAMESPACE_END(Automation)
 	NAMESPACE_END(Logging)
 
 	NAMESPACE_BEGIN(CheatDetection, Cheat Detection)

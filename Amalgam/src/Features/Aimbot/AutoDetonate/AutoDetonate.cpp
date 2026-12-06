@@ -1,5 +1,7 @@
 #include "AutoDetonate.h"
 
+#include "../../Output/Output.h"
+
 void CAutoDetonate::PredictPlayers(CTFPlayer* pLocal, float flLatency, bool bLocal)
 {
 	if (!m_mRestore.empty())
@@ -180,7 +182,11 @@ bool CAutoDetonate::CheckTargets(CTFPlayer* pLocal, EntityEnum::EntityEnum eGrou
 		bCheck &= CheckEntities(pLocal, pWeapon, pCmd, pProjectile, flRadius, GetOrigin(pProjectile, eGroup), flFullRadius, bCheckLethal ? &bLethal : nullptr);
 		RestorePlayers();
 		if (bCheck && (++iHits >= iRequired || bLethal))
+		{
+			if (iRequired > 1) // remember why min stickies let it go, for the automation log
+				m_iLogHits = iHits, m_bLogLethal = iHits < iRequired;
 			return true;
+		}
 	}
 
 	return false;
@@ -230,10 +236,20 @@ void CAutoDetonate::Run(CTFPlayer* pLocal, CUserCmd* pCmd)
 		return;
 
 	m_vAimPos = std::nullopt;
-	if (Check(pLocal, pCmd, EntityEnum::LocalStickies, Vars::Aimbot::Projectile::AutoDetonateEnum::Stickies)
+	m_iLogHits = 0, m_bLogLethal = false;
+	const bool bStickies = Check(pLocal, pCmd, EntityEnum::LocalStickies, Vars::Aimbot::Projectile::AutoDetonateEnum::Stickies);
+	if (bStickies
 		|| Check(pLocal, pCmd, EntityEnum::LocalFlares, Vars::Aimbot::Projectile::AutoDetonateEnum::Flares))
 	{
 		pCmd->buttons |= IN_ATTACK2;
+
+		const double dTime = SDK::PlatFloatTime();
+		if (bStickies && m_iLogHits && dTime - m_dLastLog > 1.0)
+		{	// the button stays down for a few ticks until the stickies are gone, report it once
+			F::Output.Automation("Auto detonate", m_bLogLethal ? std::string("detona (sticky letal)")
+				: std::format("detona ({} stickies)", m_iLogHits));
+			m_dLastLog = dTime;
+		}
 
 		if (m_vAimPos)
 		{

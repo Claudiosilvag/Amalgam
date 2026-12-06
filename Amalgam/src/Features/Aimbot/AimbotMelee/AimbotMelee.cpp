@@ -7,6 +7,7 @@
 #include "../../Visuals/Visuals.h"
 #include "../../AntiCheatCompatibility/AntiCheatCompatibility.h"
 #include "../../PacketManip/FakeLag/FakeLag.h"
+#include "../../Output/Output.h"
 
 static inline bool AimFriendlyBuilding(CBaseObject* pBuilding)
 {
@@ -808,12 +809,28 @@ bool CAimbotMelee::RunSapper(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUserCmd
 
 	return true;
 }
+
+void CAimbotMelee::ManualSwitch()
+{	// the user picked a weapon themselves: stop forcing the melee until nobody has been close for a moment
+	if (!Vars::Aimbot::Melee::AutoMelee.Value)
+		return;
+
+	const double dTime = SDK::PlatFloatTime();
+	if (!m_bAutoMeleePaused && (m_bAutoMelee || dTime - m_dLastNearTime < 0.5))
+		F::Output.Automation("Auto melee", "en pausa (cambio de arma manual)");
+	m_bAutoMeleePaused = true, m_bAutoMelee = false;
+	m_iPreviousWeapon = 0; // they chose their weapon, nothing to switch back to
+	m_dLastNearTime = dTime;
+}
+
 void CAimbotMelee::RunAutoMelee(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUserCmd* pCmd)
 {
-	static int s_iPreviousWeapon = 0;
-	static double s_dLastNearTime = 0.0;
-
-	if (!Vars::Aimbot::Melee::AutoMelee.Value || !pLocal->IsAlive() || pLocal->IsTaunting() || pLocal->IsInvulnerable())
+	if (!Vars::Aimbot::Melee::AutoMelee.Value || !pLocal->IsAlive())
+	{
+		m_bAutoMelee = m_bAutoMeleePaused = false;
+		return;
+	}
+	if (pLocal->IsTaunting() || pLocal->IsInvulnerable())
 	{
 		m_bAutoMelee = false;
 		return;
@@ -838,28 +855,50 @@ void CAimbotMelee::RunAutoMelee(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUser
 	// is a valid enemy close, visible and inside the aim fov
 	const Vec3 vEyePos = pLocal->GetShootPos();
 	const Vec3 vAngles = I::EngineClient->GetViewAngles();
-	bool bNear = false;
+	int iNear = 0; float flNearDist = 0.f;
 	for (auto pEntity : H::Entities.GetGroup(EntityEnum::PlayerEnemy))
 	{
 		if (F::AimbotGlobal.ShouldIgnore(pEntity, pLocal, pMelee))
 			continue;
 
 		const Vec3 vCenter = pEntity->GetCenter();
-		if (vEyePos.DistTo(vCenter) > Vars::Aimbot::Melee::AutoMeleeDistance.Value
+		const float flDist = vEyePos.DistTo(vCenter);
+		if (flDist > Vars::Aimbot::Melee::AutoMeleeDistance.Value
 			|| Math::CalcFov(vAngles, Math::CalcAngle(vEyePos, vCenter)) > F::AimbotGlobal.GetAimFOV()
 			|| !SDK::VisPosWorld(pLocal, pEntity, vEyePos, vCenter, MASK_SHOT))
 			continue;
 
-		bNear = true;
+		iNear = pEntity->entindex(), flNearDist = flDist;
 		break;
 	}
+	const bool bNear = iNear != 0;
 
 	const double dTime = SDK::PlatFloatTime();
 	if (bNear)
+		m_dLastNearTime = dTime;
+	else if (m_bAutoMeleePaused && dTime - m_dLastNearTime > 0.5)
+		m_bAutoMeleePaused = false;
+
+	if (bNear)
 	{
-		s_dLastNearTime = dTime;
 		if (pWeapon != pMelee)
 		{
+			// the user switched away by hand, don't fight them while enemies are still close
+			if (m_bAutoMeleePaused)
+			{
+				m_bAutoMelee = false;
+				return;
+			}
+			// keep healing: don't drop the medigun while it heals someone or has the uber ready (or running)
+			if (Vars::Aimbot::Melee::KeepHealing.Value && pWeapon->GetWeaponID() == TF_WEAPON_MEDIGUN)
+			{
+				auto pMedigun = pWeapon->As<CWeaponMedigun>();
+				if (pMedigun->m_hHealingTarget().Get() || pMedigun->m_flChargeLevel() >= 1.f || pMedigun->m_bChargeRelease())
+				{
+					m_bAutoMelee = false;
+					return;
+				}
+			}
 			// can't switch weapons while charging with a shield
 			if (pLocal->InCond(TF_COND_SHIELD_CHARGE) || !pMelee->CanBeSelected())
 			{
@@ -867,29 +906,33 @@ void CAimbotMelee::RunAutoMelee(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUser
 				return;
 			}
 			if (!m_bAutoMelee)
-				s_iPreviousWeapon = pWeapon->entindex();
+			{
+				m_iPreviousWeapon = pWeapon->entindex();
+				F::Output.Automation("Auto melee", std::format("saca la melee ({} a {:.0f} u)", F::Output.PlayerName(iNear), flNearDist));
+			}
 			pCmd->weaponselect = pMelee->entindex();
 		}
 		else if (!m_bAutoMelee)
-			s_iPreviousWeapon = 0; // melee was already out, nothing to switch back to
+			m_iPreviousWeapon = 0; // melee was already out, nothing to switch back to
 		m_bAutoMelee = true;
 	}
-	else if (m_bAutoMelee && dTime - s_dLastNearTime > 0.5)
+	else if (m_bAutoMelee && dTime - m_dLastNearTime > 0.5)
 	{
 		m_bAutoMelee = false;
-		if (Vars::Aimbot::Melee::AutoMeleeSwitchBack.Value && pWeapon == pMelee && s_iPreviousWeapon)
+		if (Vars::Aimbot::Melee::AutoMeleeSwitchBack.Value && pWeapon == pMelee && m_iPreviousWeapon)
 		{
 			for (int i = 0; i < MAX_WEAPONS; i++)
 			{
 				auto pSlotWeapon = pLocal->GetWeaponFromSlot(i);
-				if (pSlotWeapon && pSlotWeapon->entindex() == s_iPreviousWeapon && pSlotWeapon->CanBeSelected())
+				if (pSlotWeapon && pSlotWeapon->entindex() == m_iPreviousWeapon && pSlotWeapon->CanBeSelected())
 				{
-					pCmd->weaponselect = s_iPreviousWeapon;
+					pCmd->weaponselect = m_iPreviousWeapon;
+					F::Output.Automation("Auto melee", "vuelve al arma anterior");
 					break;
 				}
 			}
 		}
-		s_iPreviousWeapon = 0;
+		m_iPreviousWeapon = 0;
 	}
 }
 
@@ -914,12 +957,31 @@ void CAimbotMelee::RunAutoDash(CTFPlayer* pLocal, CUserCmd* pCmd)
 	const Vec3 vEyePos = pLocal->GetShootPos();
 	const Vec3 vAngles = I::EngineClient->GetViewAngles();
 	const float flReach = SDK::AttribHookValue(float(pWeapon->GetSwingRange()), "melee_range_multiplier", pWeapon) + 24.f;
-	const float flWarpDist = pLocal->m_flMaxspeed() * TICKS_TO_TIME(F::Ticks.m_iShiftedTicks);
+
+	// how far a warp takes us: it runs at most "warp rate" ticks, speeding up from our current speed (on the ground)
+	static auto sv_accelerate = H::ConVars.FindVar("sv_accelerate");
+	auto WarpDistance = [&](const Vec3* pDir)
+	{
+		const int iTicks = std::min(F::Ticks.m_iShiftedTicks, Vars::Doubletap::WarpRate.Value);
+		const float flMaxSpeed = pLocal->m_flMaxspeed();
+		const float flAccel = pLocal->IsOnGround() && sv_accelerate ? sv_accelerate->GetFloat() * flMaxSpeed * TICK_INTERVAL : 0.f;
+		const Vec3 vVelocity = pLocal->m_vecVelocity().To2D();
+		float flSpeed = pDir ? std::max(vVelocity.Dot(*pDir), 0.f) : vVelocity.Length2D();
+		float flDist = 0.f;
+		for (int i = 0; i < iTicks; i++)
+		{
+			flSpeed = std::min(flSpeed + flAccel, std::max(flMaxSpeed, flSpeed));
+			flDist += flSpeed * TICK_INTERVAL;
+		}
+		return flDist;
+	};
+	const float flWarpDist = bWarp ? WarpDistance(nullptr) : 0.f;
 
 	float flBestDist = bDash ? Vars::Aimbot::Melee::AutoDashRange.Value : 0.f;
 	if (bWarp)
 		flBestDist = std::max(flBestDist, flWarpDist);
 	std::optional<Vec3> vBestPos = std::nullopt, vBestBack = std::nullopt;
+	int iBest = 0;
 	for (auto pEntity : H::Entities.GetGroup(EntityEnum::PlayerEnemy))
 	{
 		if (F::AimbotGlobal.ShouldIgnore(pEntity, pLocal, pWeapon))
@@ -953,6 +1015,7 @@ void CAimbotMelee::RunAutoDash(CTFPlayer* pLocal, CUserCmd* pCmd)
 
 			flBestDist = flDist;
 			vBestPos = flDist > flReach ? std::optional<Vec3>(vPos) : std::nullopt;
+			iBest = pEntity->entindex();
 			if (!vBestPos)
 				break; // someone is already in reach, let the melee aimbot swing
 			continue;
@@ -991,6 +1054,7 @@ void CAimbotMelee::RunAutoDash(CTFPlayer* pLocal, CUserCmd* pCmd)
 
 			flBestDist = flDist;
 			vBestPos = vGoal, vBestBack = vBack;
+			iBest = pEntity->entindex();
 		}
 		if (bInPosition)
 		{
@@ -1002,9 +1066,18 @@ void CAimbotMelee::RunAutoDash(CTFPlayer* pLocal, CUserCmd* pCmd)
 	if (!vBestPos)
 		return;
 
+	// close enough to cover the distance with the stored ticks (moving towards their back)
+	bool bWarpNow = false;
+	if (bWarp && vBestBack)
+	{
+		Vec3 vDir = (*vBestBack - vOrigin).To2D();
+		const float flDist = vDir.Normalize();
+		bWarpNow = flDist <= WarpDistance(&vDir);
+	}
+
 	int iState = 0;
-	if (bWarp && vBestBack && vOrigin.DistTo2D(*vBestBack) <= flWarpDist)
-	{	// close enough to cover the distance with the stored ticks, warp straight to their back
+	if (bWarpNow)
+	{	// warp straight to their back
 		SDK::WalkTo(pCmd, pLocal, *vBestBack);
 		F::Ticks.m_bForceWarp = true;
 		iState = 4;
@@ -1016,7 +1089,21 @@ void CAimbotMelee::RunAutoDash(CTFPlayer* pLocal, CUserCmd* pCmd)
 	}
 
 	if (iState)
-		m_iDashState = iState, m_dDashTime = SDK::PlatFloatTime();
+	{
+		const double dTime = SDK::PlatFloatTime();
+		if (iState != m_iDashState || iBest != m_iDashTarget || dTime - m_dDashTime > 0.5)
+		{	// report when it starts or changes what it's doing
+			const std::string sName = F::Output.PlayerName(iBest);
+			switch (iState)
+			{
+			case 1: F::Output.Automation("Auto dash", std::format("corre hacia {}", sName)); break;
+			case 2: F::Output.Automation("Auto dash", std::format("rodea a {}", sName)); break;
+			case 3: F::Output.Automation("Auto dash", std::format("va a la espalda de {}", sName)); break;
+			case 4: F::Output.Automation("Warp backstab", std::format("warp a la espalda de {}", sName)); break;
+			}
+		}
+		m_iDashState = iState, m_iDashTarget = iBest, m_dDashTime = dTime;
+	}
 }
 
 int CAimbotMelee::DrawDash(CTFPlayer* pLocal, int iLine)

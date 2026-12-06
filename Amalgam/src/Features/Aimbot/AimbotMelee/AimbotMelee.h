@@ -29,9 +29,14 @@ private:
 	TickRecord m_tTeamRecord = {}; // predicted position of a teammate, they aren't lag compensated
 	std::unordered_map<int, std::vector<Vec3>> m_mPaths;
 
+	int m_iPreviousWeapon = 0; // weapon auto melee switched away from, for switch back
+	double m_dLastNearTime = 0.0; // last time auto melee saw an enemy close
+	int m_iDashTarget = 0; // who auto dash / warp backstab is going for (for the automation log)
+
 public:
 	void Run(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUserCmd* pCmd);
 	void RunAutoMelee(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUserCmd* pCmd);
+	void ManualSwitch(); // the user picked a weapon by hand, auto melee stops forcing the melee for now
 	void RunAutoDash(CTFPlayer* pLocal, CUserCmd* pCmd);
 	int DrawDash(CTFPlayer* pLocal, int iLine); // returns how many alert lines it drew
 
@@ -39,6 +44,7 @@ public:
 	static bool CanWhipTeammate(CTFPlayer* pLocal, CTFPlayer* pPlayer);
 
 	bool m_bAutoMelee = false; // auto melee is engaged, run the melee aimbot even without the aim key
+	bool m_bAutoMeleePaused = false; // the user switched weapons by hand, don't force the melee until nobody is close
 	bool m_bWhipOnly = false; // auto whip is running the aimbot without the aim key, only target teammates
 	int m_iDashState = 0; // 1 dash, 2 going around, 3 to the back, 4 warp backstab
 	double m_dDashTime = 0.0;

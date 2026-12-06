@@ -21,6 +21,10 @@ private:
 	std::unordered_map<CBaseEntity*, Vec3> m_mRestore = {};
 	std::optional<Vec3> m_vAimPos = {};
 
+	int m_iLogHits = 0; // stickies that caught a target when min stickies decided to detonate
+	bool m_bLogLethal = false; // detonated early because a single sticky kills
+	double m_dLastLog = 0.0;
+
 public:
 	void Run(CTFPlayer* pLocal, CUserCmd* pCmd);
 };

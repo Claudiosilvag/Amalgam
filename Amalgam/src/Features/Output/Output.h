@@ -5,6 +5,7 @@ class COutput
 {
 private:
 	bool m_bInfoOnJoin = false;
+	std::unordered_map<std::string, double> m_mAutomation = {}; // last time each automation message was shown
 
 public:
 	void Event(IGameEvent* pEvent, uint32_t uHash, CTFPlayer* pLocal);
@@ -19,6 +20,9 @@ public:
 	void ReportResolver(int iIndex, const char* sAction, const char* sAxis, bool bValue);
 	void ReportResolver(int iIndex, const char* sAction, const char* sAxis, const char* sValue);
 	void ReportResolver(const char* sMessage);
+
+	void Automation(const char* sFeature, const std::string& sText);
+	std::string PlayerName(int iIndex); // name as the cheat shows it (aliases, streamer mode)
 
 	bool AllInfoOnJoin();
 	void InfoOnJoin(const char* sName, uint32_t uAccountID);
