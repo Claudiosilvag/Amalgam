@@ -130,9 +130,13 @@ void CVisuals::ProjectileTrace(CTFPlayer* pPlayer, CTFWeaponBase* pWeapon, const
 				flRadius = TF_ROCKET_RADIUS;
 			break;
 		case TF_WEAPON_GRENADELAUNCHER:
-			if (Vars::Visuals::Simulation::SplashRadius.Value & Vars::Visuals::Simulation::SplashRadiusEnum::Pipes)
+		{	// a loch-n-load bomb shatters against the world, so there is no explosion to draw there
+			const bool bShattered = ShattersOnSurfaces(pWeapon) && pNormal
+				&& !(trace.m_pEnt && (trace.m_pEnt->IsPlayer() || trace.m_pEnt->IsBuilding()));
+			if (Vars::Visuals::Simulation::SplashRadius.Value & Vars::Visuals::Simulation::SplashRadiusEnum::Pipes && !bShattered)
 				flRadius = TF_ROCKET_RADIUS;
 			break;
+		}
 		case TF_WEAPON_FLAREGUN:
 		case TF_WEAPON_FLAREGUN_REVENGE:
 			if (Vars::Visuals::Simulation::SplashRadius.Value & Vars::Visuals::Simulation::SplashRadiusEnum::Flares)

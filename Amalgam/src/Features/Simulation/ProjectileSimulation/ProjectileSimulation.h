@@ -15,6 +15,14 @@ Enum(ProjSim,
 #define DEFAULT_GRAVITY 800.f
 #define GRENADE_CHECK_INTERVAL 0.195f
 
+// the loch-n-load (detonate mode air): its bombs explode on players, on buildings or when the fuse
+// runs out, but shatter against any other surface, dealing no damage and no push
+inline bool ShattersOnSurfaces(CTFWeaponBase* pWeapon)
+{
+	return pWeapon && pWeapon->GetWeaponID() == TF_WEAPON_GRENADELAUNCHER
+		&& pWeapon->As<CTFGrenadeLauncher>()->GetDetonateType() == TF_DETONATE_MODE_AIR;
+}
+
 struct ProjectileInfo
 {
 	CTFPlayer* m_pOwner = nullptr;

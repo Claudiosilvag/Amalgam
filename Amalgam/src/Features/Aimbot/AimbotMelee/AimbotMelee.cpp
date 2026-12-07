@@ -823,6 +823,13 @@ void CAimbotMelee::ManualSwitch()
 	m_dLastNearTime = dTime;
 }
 
+bool CAimbotMelee::KeepDisguise(CTFPlayer* pLocal)
+{	// pulling the knife out or running at someone gives a disguised spy away, and moving while
+	// feigning death with the dead ringer undoes the whole point of it (cloaked is fine though)
+	return Vars::Aimbot::Melee::KeepDisguise.Value
+		&& (pLocal->InCond(TF_COND_DISGUISED) || pLocal->InCond(TF_COND_DISGUISING) || pLocal->InCond(TF_COND_FEIGN_DEATH));
+}
+
 void CAimbotMelee::RunAutoMelee(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUserCmd* pCmd)
 {
 	if (!Vars::Aimbot::Melee::AutoMelee.Value || !pLocal->IsAlive())
@@ -830,7 +837,7 @@ void CAimbotMelee::RunAutoMelee(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUser
 		m_bAutoMelee = m_bAutoMeleePaused = false;
 		return;
 	}
-	if (pLocal->IsTaunting() || pLocal->IsInvulnerable())
+	if (pLocal->IsTaunting() || pLocal->IsInvulnerable() || KeepDisguise(pLocal))
 	{
 		m_bAutoMelee = false;
 		return;
@@ -942,7 +949,7 @@ void CAimbotMelee::RunAutoDash(CTFPlayer* pLocal, CUserCmd* pCmd)
 		return;
 
 	auto pWeapon = H::Entities.GetWeapon();
-	if (!pWeapon || SDK::GetWeaponType(pWeapon) != EWeaponType::MELEE)
+	if (!pWeapon || SDK::GetWeaponType(pWeapon) != EWeaponType::MELEE || KeepDisguise(pLocal))
 		return;
 
 	const bool bKnife = pWeapon->GetWeaponID() == TF_WEAPON_KNIFE && Vars::Aimbot::Melee::AutoBackstab.Value;

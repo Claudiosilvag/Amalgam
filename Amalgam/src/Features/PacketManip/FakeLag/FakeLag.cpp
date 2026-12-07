@@ -3,10 +3,11 @@
 #include "../../Ticks/Ticks.h"
 #include "../../Aimbot/AutoRocketJump/AutoRocketJump.h"
 #include "../../Output/Output.h"
+#include "../../Aimbot/AimbotMelee/AimbotMelee.h"
 
-static inline bool RayHitsBox(const Vec3& vStart, const Vec3& vDir, const Vec3& vMins, const Vec3& vMaxs)
+static inline bool RayHitsBox(const Vec3& vStart, const Vec3& vDir, const Vec3& vMins, const Vec3& vMaxs, float flLimit = 8192.f, float* pEntry = nullptr)
 {
-	float flMin = 0.f, flMax = 8192.f;
+	float flMin = 0.f, flMax = flLimit;
 	for (int i = 0; i < 3; i++)
 	{
 		if (fabsf(vDir[i]) < 0.0001f)
@@ -23,7 +24,21 @@ static inline bool RayHitsBox(const Vec3& vStart, const Vec3& vDir, const Vec3& 
 		if (flMin > flMax)
 			return false;
 	}
+	if (pEntry)
+		*pEntry = flMin;
 	return true;
+}
+
+// the laser dot is where the sniper is really aiming: no networking delay, and an antiaim can't
+// lie about it the way it lies about their eye angles
+static inline std::optional<Vec3> SniperDot(CTFPlayer* pPlayer)
+{
+	for (auto pEntity : H::Entities.GetGroup(EntityEnum::SniperDots))
+	{
+		if (auto pOwner = pEntity->m_hOwnerEntity().Get(); pOwner == pPlayer)
+			return pEntity->m_vecOrigin();
+	}
+	return std::nullopt;
 }
 
 bool CFakeLag::SniperAiming(CTFPlayer* pLocal, CTFPlayer* pPlayer)
@@ -32,11 +47,27 @@ bool CFakeLag::SniperAiming(CTFPlayer* pLocal, CTFPlayer* pPlayer)
 		return false;
 
 	const Vec3 vOrigin = pLocal->m_vecOrigin();
-	const Vec3 vPad = { 8.f, 8.f, 8.f }; // a bit of leeway so a near miss still counts as aiming at us
+	const Vec3 vMins = vOrigin + pLocal->m_vecMins(), vMaxs = vOrigin + pLocal->m_vecMaxs();
+	const float flMargin = Vars::Fakelag::SniperMargin.Value; // leeway so a near miss still counts
+	const Vec3 vPad = { flMargin, flMargin, flMargin };
 	const Vec3 vEye = pPlayer->m_vecOrigin() + pPlayer->GetViewOffset();
-	Vec3 vForward; Math::AngleVectors(pPlayer->GetEyeAngles(), &vForward);
-	return RayHitsBox(vEye, vForward, vOrigin + pLocal->m_vecMins() - vPad, vOrigin + pLocal->m_vecMaxs() + vPad)
-		&& SDK::VisPosWorld(pPlayer, pLocal, vEye, pLocal->GetCenter(), MASK_SHOT);
+
+	Vec3 vDir; float flLimit = 8192.f, flEntry = 0.f;
+	if (auto vDot = SniperDot(pPlayer))
+		vDir = *vDot - vEye, flLimit = 1.f; // the line stops at the dot, so anything past it is safe
+	else
+		Math::AngleVectors(pPlayer->GetEyeAngles(), &vDir); // no dot, fall back on their eye angles
+
+	if (!RayHitsBox(vEye, vDir, vMins - vPad, vMaxs + vPad, flLimit, &flEntry))
+		return false;
+
+	// check for a wall where their line crosses us, not at our center: a sniper who only has our
+	// head in view is still aiming at us
+	Vec3 vHitPos = vEye + vDir * flEntry;
+	vHitPos.x = std::clamp(vHitPos.x, vMins.x, vMaxs.x);
+	vHitPos.y = std::clamp(vHitPos.y, vMins.y, vMaxs.y);
+	vHitPos.z = std::clamp(vHitPos.z, vMins.z, vMaxs.z);
+	return SDK::VisPosWorld(pPlayer, pLocal, vEye, vHitPos, MASK_SHOT);
 }
 
 bool CFakeLag::AutoTriggered(CTFPlayer* pLocal, CTFWeaponBase* pWeapon)
@@ -47,6 +78,13 @@ bool CFakeLag::AutoTriggered(CTFPlayer* pLocal, CTFWeaponBase* pWeapon)
 	// warp backstab needs the stored ticks, choking would eat them (and fakelag can't choke while they're stored anyway)
 	if (pWeapon && pWeapon->GetWeaponID() == TF_WEAPON_KNIFE
 		&& Vars::Aimbot::Melee::AutoBackstab.Value && Vars::Aimbot::Melee::WarpBackstab.Value)
+		return false;
+
+	// with the spy the dash for the backstab wins: choking while it moves us sends the commands in
+	// bursts and the stab lands late, and adaptive cuts out as soon as we get far enough anyway.
+	// every other class keeps the fakelag, even while the dash is moving them
+	if (pLocal->m_iClass() == TF_CLASS_SPY && F::AimbotMelee.m_iDashState
+		&& SDK::PlatFloatTime() - F::AimbotMelee.m_dDashTime < 0.25)
 		return false;
 
 	const Vec3 vOrigin = pLocal->m_vecOrigin();
@@ -85,8 +123,12 @@ bool CFakeLag::IsAllowed(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUserCmd* pC
 		return true;
 	}
 
+	// release ticks: let the auto fakelag use the whole command budget the server accepts, instead of
+	// only the slice the doubletap's recharge leaves free
+	const int iMaxChoke = m_iAutoReason && Vars::Fakelag::ReleaseTicks.Value
+		? F::Ticks.m_iMaxUsrCmdProcessTicks : F::Ticks.m_iMaxShift;
 	if (!(m_iMode || m_bUnducking)
-		|| !F::Ticks.CanChoke(false, F::Ticks.m_iMaxShift)
+		|| !F::Ticks.CanChoke(false, iMaxChoke)
 		|| F::Ticks.m_iShiftedGoal != F::Ticks.m_iShiftedTicks || F::Ticks.m_bRecharge)
 		return false;
 
