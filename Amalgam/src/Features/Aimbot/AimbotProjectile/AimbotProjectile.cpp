@@ -7,6 +7,7 @@
 #include "../AutoAirblast/AutoAirblast.h"
 #include "../AutoHeal/AutoHeal.h"
 #include "../../AntiCheatCompatibility/AntiCheatCompatibility.h"
+#include "../../Output/Output.h"
 #include <numeric>
 
 //#define SPLASH_DEBUG1 // trace splash visualization
@@ -219,6 +220,13 @@ float CAimbotProjectile::GetSplashRadius(CTFWeaponBase* pWeapon, CTFPlayer* pPla
 	case TF_WEAPON_PARTICLE_CANNON:
 	case TF_WEAPON_PIPEBOMBLAUNCHER:
 		flRadius = TF_ROCKET_RADIUS;
+		break;
+	case TF_WEAPON_GRENADELAUNCHER:
+	case TF_WEAPON_CANNON:
+		// pipes explode like rockets, but splash with them is opt in: they bounce and run on a fuse,
+		// so aiming at the ground is a lot less reliable than it is with a rocket
+		if (Vars::Aimbot::Projectile::Modifiers.Value & Vars::Aimbot::Projectile::ModifiersEnum::PipeSplash)
+			flRadius = TF_ROCKET_RADIUS;
 		break;
 	case TF_WEAPON_FLAREGUN:
 	case TF_WEAPON_FLAREGUN_REVENGE:
@@ -697,6 +705,8 @@ void CAimbotProjectile::SetupSplashPoints(Vec3& vOrigin, std::vector<Setup_t>& v
 	Vec3 vTargetCenter = vOrigin + m_tInfo.m_pTarget->m_pEntity->GetOffset() / 2;
 	float flRadius = m_tInfo.m_flRadius + m_tInfo.m_pTarget->m_pEntity->GetSize().Length() / 2;
 	bool bAirSplash = AirSplash(m_tInfo.m_pWeapon, m_tInfo);
+	// a bomb that shatters on surfaces can only splash in the air, when its fuse runs out
+	bool bShatters = ShattersOnSurfaces(m_tInfo.m_pWeapon);
 
 	auto fCheckNormal = [&](const Vec3& vNormal, const Vec3& vPoint, Vec3* pAngle = nullptr)
 	{
@@ -724,6 +734,9 @@ void CAimbotProjectile::SetupSplashPoints(Vec3& vOrigin, std::vector<Setup_t>& v
 		{
 			auto fCheckPointTrace = [&]()
 			{
+				if (bShatters)
+					return false;
+
 				if (!trace.m_pEnt || trace.fraction == 1.f || trace.surface.flags & SURF_SKY || !trace.m_pEnt->GetAbsVelocity().IsZero())
 					return false;
 
@@ -766,7 +779,7 @@ void CAimbotProjectile::SetupSplashPoints(Vec3& vOrigin, std::vector<Setup_t>& v
 
 	// Face
 	if (float flDensity = !m_tInfo.m_flGravity ? Vars::Aimbot::Projectile::SplashDensityDirect.Value : Vars::Aimbot::Projectile::SplashDensityArc.Value;
-		Vars::Aimbot::Projectile::SplashMode.Value == Vars::Aimbot::Projectile::SplashModeEnum::Face && flDensity)
+		Vars::Aimbot::Projectile::SplashMode.Value == Vars::Aimbot::Projectile::SplashModeEnum::Face && flDensity && !bShatters)
 	{
 		Vec3 vMins = vTargetCenter - flRadius, vMaxs = vTargetCenter + flRadius;
 
@@ -926,8 +939,15 @@ static inline float GetDrag(float flVelocity, ProjectileInfo* pInfo, int iFlags)
 	if (!(iFlags & CalculateFlagsEnum::AccountDrag))
 		return 0.f;
 
+	// the drag also depends on the projectile type, on whether the grenade spins and on the lob
+	// modifier, so all of them have to be part of the cache key
+	const uint32_t uType = pInfo ? pInfo->m_uType : 0;
+	const bool bNoSpin = pInfo && pInfo->m_pWeapon && SDK::AttribHookValue(0, "grenade_no_spin", pInfo->m_pWeapon);
+	const bool bLob = (Vars::Aimbot::Projectile::Modifiers.Value & Vars::Aimbot::Projectile::ModifiersEnum::LobAngles) != 0;
+
 	static float flLastVelocity = 0.f, flRegularDrag = 0.f, flLobDrag = 0.f;
-	if (flLastVelocity != flVelocity)
+	static uint32_t uLastType = 0; static bool bLastNoSpin = false, bLastLob = false;
+	if (flLastVelocity != flVelocity || uLastType != uType || bLastNoSpin != bNoSpin || bLastLob != bLob)
 	{
 		auto fGetDrag = [&](std::function<float()> fGetTypeDrag)
 		{
@@ -1001,7 +1021,7 @@ static inline float GetDrag(float flVelocity, ProjectileInfo* pInfo, int iFlags)
 			return 0.f;
 		};
 
-		flLastVelocity = flVelocity;
+		flLastVelocity = flVelocity, uLastType = uType, bLastNoSpin = bNoSpin, bLastLob = bLob;
 		flRegularDrag = fGetDrag(fGetRegularDrag);
 		flLobDrag = fGetDrag(fGetLobDrag);
 	}
@@ -2131,6 +2151,26 @@ bool CAimbotProjectile::RunMain(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUser
 
 void CAimbotProjectile::Run(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUserCmd* pCmd)
 {
+	// debug: report what the simulation thinks this weapon's projectile does, once per weapon
+	static int s_iLastWeapon = 0;
+	if (const int iWeapon = pWeapon->entindex(); iWeapon != s_iLastWeapon
+		&& Vars::Logging::Logs.Value & Vars::Logging::LogsEnum::Automation)
+	{
+		s_iLastWeapon = iWeapon;
+
+		ProjectileInfo tDebugInfo = {};
+		auto pRestore = F::ProjSim.m_pCurrent;
+		if (F::ProjSim.GetInfo(pLocal, pWeapon, {}, tDebugInfo, ProjSimEnum::NoRandomAngles) && F::ProjSim.Initialize(tDebugInfo, false))
+		{
+			const float flVelocity = F::ProjSim.GetVelocity().Length();
+			F::Output.Automation("Proyectil", std::format("vel {:.1f} arrastre {:.3f} hull {:.0f} gravedad {:.0f} mecha {:.2f}s detonacion {}",
+				flVelocity, GetDrag(flVelocity, F::ProjSim.m_pCurrent, CalculateFlagsEnum::AccountDrag),
+				tDebugInfo.m_vHull.x, tDebugInfo.m_flGravity, tDebugInfo.m_flLifetime,
+				pWeapon->GetWeaponID() == TF_WEAPON_GRENADELAUNCHER ? pWeapon->As<CTFGrenadeLauncher>()->GetDetonateType() : -1));
+		}
+		F::ProjSim.m_pCurrent = pRestore; // tDebugInfo is about to go out of scope
+	}
+
 	const bool bSuccess = RunMain(pLocal, pWeapon, pCmd);
 #ifdef SPLASH_DEBUG5
 	if (Vars::Aimbot::General::AimType.Value && !s_mTraceCount.empty())

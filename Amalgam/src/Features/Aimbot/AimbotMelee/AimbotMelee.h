@@ -37,6 +37,7 @@ public:
 	void Run(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUserCmd* pCmd);
 	void RunAutoMelee(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUserCmd* pCmd);
 	void ManualSwitch(); // the user picked a weapon by hand, auto melee stops forcing the melee for now
+	static bool KeepDisguise(CTFPlayer* pLocal); // don't blow a disguise or a dead ringer feign
 	void RunAutoDash(CTFPlayer* pLocal, CUserCmd* pCmd);
 	int DrawDash(CTFPlayer* pLocal, int iLine); // returns how many alert lines it drew
 

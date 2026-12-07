@@ -468,7 +468,8 @@ void CMenu::MenuAimbot(int iTab)
 					FToggle(Vars::Aimbot::Melee::WarpBackstab, FToggleEnum::Right);
 					FSlider(Vars::Aimbot::Melee::BackstabMargin);
 					FToggle(Vars::Aimbot::Melee::AutoWhip, FToggleEnum::Left);
-					FToggle(Vars::Aimbot::Melee::DashIndicator, FToggleEnum::Right);
+					FToggle(Vars::Aimbot::Melee::KeepDisguise, FToggleEnum::Right);
+					FToggle(Vars::Aimbot::Melee::DashIndicator);
 				} EndSection();
 				if (Section("Spy", 8))
 				{
@@ -853,7 +854,9 @@ void CMenu::MenuHVH(int iTab)
 					{
 						FDropdown(Vars::Fakelag::AutoTriggers, FDropdownEnum::Left);
 						FSlider(Vars::Fakelag::AutoDistance, FSliderEnum::Right);
-						FToggle(Vars::Fakelag::AutoFakelagIndicator);
+						FSlider(Vars::Fakelag::SniperMargin);
+						FToggle(Vars::Fakelag::ReleaseTicks, FToggleEnum::Left);
+						FToggle(Vars::Fakelag::AutoFakelagIndicator, FToggleEnum::Right);
 					}
 					PopTransparent();
 				} EndSection();
