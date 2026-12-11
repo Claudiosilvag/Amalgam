@@ -390,9 +390,12 @@ int CAimbotHitscan::CanHit(Target_t& tTarget, CTFPlayer* pLocal, CTFWeaponBase* 
 		return false;
 
 	m_vEyePos = pLocal->GetShootPos();
-	float flMaxRangeSqr = powf(pWeapon->GetRange(), 2.f);
 	bool bPlayer = tTarget.m_pEntity->IsPlayer();
 	bool bWrangler = pWeapon->GetWeaponID() == TF_WEAPON_LASER_POINTER;
+	// the wrangled sentry shoots from itself, not from us, so the wrangler's own script range says
+	// nothing about what it can hit: use the trace limit instead (the server caps an unwrangled
+	// sentry at 1100 units by itself)
+	float flMaxRangeSqr = powf(bWrangler ? 8192.f : pWeapon->GetRange(), 2.f);
 
 	std::vector<TickRecord*> vRecords = {};
 	if (F::Backtrack.GetRecords(tTarget.m_pEntity, vRecords) && !bWrangler)
@@ -807,6 +810,17 @@ int CAimbotHitscan::WranglerRocket(CTFPlayer* pLocal, Target_t& tTarget, Vec3& v
 void CAimbotHitscan::Run(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUserCmd* pCmd)
 {
 	const int nWeaponID = pWeapon->GetWeaponID();
+
+	// debug: the weapon data the game hands us, once per weapon. these all come out of the same
+	// hardcoded struct layout, so a game update that shifts it shows up here as nonsense
+	static int s_iLastWeapon = 0;
+	if (const int iWeapon = pWeapon->entindex(); iWeapon != s_iLastWeapon
+		&& Vars::Logging::Logs.Value & Vars::Logging::LogsEnum::Automation)
+	{
+		s_iLastWeapon = iWeapon;
+		F::Output.Automation("Arma", std::format("rango {:.0f} dano {:.0f} balas {} cadencia {:.2f}s",
+			pWeapon->GetRange(), pWeapon->GetDamage(), pWeapon->GetBulletsPerShot(), pWeapon->GetFireRate()));
+	}
 
 	// silent only turns on the shot tick, but the wrangled turret needs time to turn: keep sending the angle (locking)
 	struct AimTypeRestore_t
