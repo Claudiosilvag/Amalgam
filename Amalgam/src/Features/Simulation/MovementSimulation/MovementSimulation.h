@@ -4,7 +4,6 @@
 
 Enum(Move, Ground, Air, Swim)
 
-using RunTickCallback = const std::function<void(CMoveData&)>;
 
 struct MoveStorage
 {
@@ -65,9 +64,7 @@ public:
 	void StorePlayer(CTFPlayer* pPlayer, CMoveData& tMoveData, float flTime);
 
 	bool Initialize(CBaseEntity* pEntity, MoveStorage& tMoveStorage, bool bHitchance = true, bool bStrafe = true, bool bPredict = true);
-	bool SetDuck(MoveStorage& tMoveStorage, bool bDuck);
-	void RunTick(MoveStorage& tMoveStorage, bool bPath = true, RunTickCallback* pCallback = nullptr);
-	void RunTick(MoveStorage& tMoveStorage, bool bPath, RunTickCallback fCallback);
+	void RunTick(MoveStorage& tMoveStorage, bool bPath = true);
 	void Restore(MoveStorage& tMoveStorage);
 
 	float GetPredictedDelta(CBaseEntity* pEntity);

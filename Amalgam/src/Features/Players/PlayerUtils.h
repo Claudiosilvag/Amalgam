@@ -62,7 +62,6 @@ public:
 	};
 
 	std::vector<ListPlayer> m_vPlayerCache = {};
-	std::unordered_map<uint32_t, ListPlayer> m_mPriorityCache = {};
 
 	bool m_bLoad = true;
 	bool m_bSave = false;
@@ -103,10 +102,6 @@ public:
 	void RemoveTag(uint32_t uAccountID, int iID, bool bSave = true, const char* sName = nullptr);
 	void RemoveTag(int iIndex, int iID, bool bSave, const char* sName, std::unordered_map<uint32_t, std::vector<int>>& mPlayerTags);
 	void RemoveTag(int iIndex, int iID, bool bSave = true, const char* sName = nullptr);
-	bool HasTags(uint32_t uAccountID, std::unordered_map<uint32_t, std::vector<int>>& mPlayerTags);
-	bool HasTags(uint32_t uAccountID);
-	bool HasTags(int iIndex, std::unordered_map<uint32_t, std::vector<int>>& mPlayerTags);
-	bool HasTags(int iIndex);
 	bool HasTag(uint32_t uAccountID, int iID, std::unordered_map<uint32_t, std::vector<int>>& mPlayerTags);
 	bool HasTag(uint32_t uAccountID, int iID);
 	bool HasTag(int iIndex, int iID, std::unordered_map<uint32_t, std::vector<int>>& mPlayerTags);

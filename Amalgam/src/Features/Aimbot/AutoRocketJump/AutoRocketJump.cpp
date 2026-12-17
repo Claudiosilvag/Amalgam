@@ -25,10 +25,8 @@ bool CAutoRocketJump::SetAngles(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUser
 		|| !F::ProjSim.Initialize(tProjInfo, false))
 		return false;
 
-	Vec3 vOrigin = pLocal->m_vecOrigin();
 	Vec3 vLocalPos = pLocal->GetShootPos();
-	Vec3 vOffset = tProjInfo.m_vPos - vLocalPos; vOffset.x = 0; //vOffset.y *= -1;
-	float flVelocity = F::ProjSim.GetVelocity().Length();
+	Vec3 vOffset = tProjInfo.m_vPos - vLocalPos; vOffset.x = 0;
 
 	Vec3 vPoint;
 	if (pLocal->IsOnGround())
@@ -47,7 +45,6 @@ bool CAutoRocketJump::SetAngles(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUser
 	}
 	else
 	{
-		//float flOffset = pLocal->m_vecMaxs().x;
 		float flOffset = sqrtf(2 * powf(vOffset.y, 2.f) + powf(vOffset.z, 2.f));
 		bool bShouldReturn = true;
 		MoveStorage tMoveStorage;
@@ -60,7 +57,7 @@ bool CAutoRocketJump::SetAngles(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUser
 					continue;
 
 				Vec3 vForward = tMoveStorage.m_MoveData.m_vecVelocity.Normalized2D();
-				vPoint = tMoveStorage.m_MoveData.m_vecAbsOrigin - vForward * flOffset; //- Vec3(0, 0, 20);
+				vPoint = tMoveStorage.m_MoveData.m_vecAbsOrigin - vForward * flOffset;
 				bShouldReturn = false;
 				break;
 			}
@@ -203,17 +200,13 @@ void CAutoRocketJump::Run(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUserCmd* p
 									G::PathStorage.emplace_back(tMoveStorage.m_vPath, I::GlobalVars->curtime + 5.f, Color_t(255, 255, 255), Vars::Visuals::Path::StyleEnum::Line);
 									G::BoxStorage.emplace_back(tMoveStorage.m_MoveData.m_vecAbsOrigin, pLocal->m_vecMins(), pLocal->m_vecMaxs(), Vec3(), I::GlobalVars->curtime + 5.f, Color_t(255, 255, 255), Color_t(0, 0, 0, 0), true);
 									G::PathStorage.emplace_back(tProjInfo.m_vPath, I::GlobalVars->curtime + 5.f, Color_t(255, 150, 150), Vars::Visuals::Path::StyleEnum::Line);
-									G::BoxStorage.emplace_back(tProjInfo.m_vPath.back(), Vec3::Get(-1), Vec3::Get(1), Vec3() /*Math::VectorAngles(trace.plane.normal)*/, I::GlobalVars->curtime + 5.f, Color_t(255, 150, 150), Color_t(0, 0, 0, 0), true);
+									G::BoxStorage.emplace_back(tProjInfo.m_vPath.back(), Vec3::Get(-1), Vec3::Get(1), Vec3(), I::GlobalVars->curtime + 5.f, Color_t(255, 150, 150), Color_t(0, 0, 0, 0), true);
 								}
 							}
 						}
 
 						break;
 					}
-
-					// this will just prevent shooting speedshots when projectile isn't fast enough
-					//if (!bCurrGrounded && !bLastGround && bCurGround)
-					//	break;
 				}
 			}
 			F::MoveSim.Restore(tMoveStorage);

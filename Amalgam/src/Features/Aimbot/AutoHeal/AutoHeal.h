@@ -28,8 +28,6 @@ private:
 	int m_iResistType = -1;
 	float m_flChargeLevel = 0.f;
 	float m_flSwapTime = 0.f;
-	bool m_bPreventResistSwap = false;
-	bool m_bPreventResistCharge = false;
 
 	int m_iDamagedType = -1;
 	float m_flDamagedDPS = -1;

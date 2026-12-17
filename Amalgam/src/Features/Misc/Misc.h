@@ -33,8 +33,6 @@ private:
 	void AutoDisguise(CTFPlayer* pLocal);
 	std::unordered_map<uint32_t, int> m_mRageKills = {}; // kills on the local player this map, by account id
 
-	//bool bSteamCleared = false;
-
 public:
 	void RunPre(CTFPlayer* pLocal, CUserCmd* pCmd);
 	void RunPost(CTFPlayer* pLocal, CUserCmd* pCmd);

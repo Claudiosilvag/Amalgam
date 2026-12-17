@@ -1,6 +1,5 @@
 #include "MovementSimulation.h"
 
-#include "../../EnginePrediction/EnginePrediction.h"
 #include <numeric>
 
 void CMovementSimulation::Store(MoveStorage& tMoveStorage)
@@ -49,13 +48,6 @@ static inline void HandleMovement(CTFPlayer* pPlayer, MoveData* pLastRecord, Mov
 
 	if (pLastRecord && !pPlayer->IsDormant())
 	{
-		/*
-		if (tRecord.m_iMode != pLastRecord->m_iMode)
-		{
-			pLastRecord = nullptr;
-			vRecords.clear();
-		}
-		else */
 		{	// does this eat up fps? i can't tell currently
 			CGameTrace trace = {};
 			CTraceFilterWorldAndPropsOnly filter = {};
@@ -522,10 +514,7 @@ bool CMovementSimulation::StrafePrediction(MoveStorage& tMoveStorage, bool bStra
 				const float flTime1 = pRecord1.m_flSimTime, flTime2 = pRecord2.m_flSimTime;
 				const int iTicks = std::max(TIME_TO_TICKS(flTime1 - flTime2), 1);
 
-				float flYaw = Math::NormalizeAngle(flYaw1 - flYaw2) / iTicks;
-				flAverageYaw += flYaw;
-				if (tMoveStorage.m_MoveData.m_flMaxSpeed)
-					flYaw *= std::clamp(pRecord1.m_vVelocity.Length2D() / tMoveStorage.m_MoveData.m_flMaxSpeed, 0.f, 1.f);
+				flAverageYaw += Math::NormalizeAngle(flYaw1 - flYaw2) / iTicks;
 
 				if ((i + 1) % iStrafeSamples == 0 || i == iSamples - 1)
 				{
@@ -568,42 +557,6 @@ bool CMovementSimulation::StrafePrediction(MoveStorage& tMoveStorage, bool bStra
 	return true;
 }
 
-bool CMovementSimulation::SetDuck(MoveStorage& tMoveStorage, bool bDuck) // this only touches origin, bounds
-{
-	if (bDuck == tMoveStorage.m_pPlayer->m_bDucked())
-		return true;
-
-	auto pGameRules = I::TFGameRules();
-	auto pViewVectors = pGameRules ? pGameRules->GetViewVectors() : nullptr;
-	float flScale = tMoveStorage.m_pPlayer->m_flModelScale();
-
-	if (!tMoveStorage.m_pPlayer->IsOnGround())
-	{
-		Vec3 vHullMins = (pViewVectors ? pViewVectors->m_vHullMin : Vec3(-24, -24, 0)) * flScale;
-		Vec3 vHullMaxs = (pViewVectors ? pViewVectors->m_vHullMax : Vec3(24, 24, 82)) * flScale;
-		Vec3 vDuckHullMins = (pViewVectors ? pViewVectors->m_vDuckHullMin : Vec3(-24, -24, 0)) * flScale;
-		Vec3 vDuckHullMaxs = (pViewVectors ? pViewVectors->m_vDuckHullMax : Vec3(24, 24, 62)) * flScale;
-
-		if (bDuck)
-			tMoveStorage.m_MoveData.m_vecAbsOrigin += (vHullMaxs - vHullMins) - (vDuckHullMaxs - vDuckHullMins);
-		else
-		{
-			Vec3 vOrigin = tMoveStorage.m_MoveData.m_vecAbsOrigin - ((vHullMaxs - vHullMins) - (vDuckHullMaxs - vDuckHullMins));
-
-			CGameTrace trace = {};
-			CTraceFilterWorldAndPropsOnly filter = {};
-			SDK::TraceHull(vOrigin, vOrigin, vHullMins, vHullMaxs, tMoveStorage.m_pPlayer->SolidMask(), &filter, &trace);
-			if (trace.DidHit())
-				return false;
-
-			tMoveStorage.m_MoveData.m_vecAbsOrigin = vOrigin;
-		}
-	}
-	tMoveStorage.m_pPlayer->m_bDucked() = bDuck;
-
-	return true;
-}
-
 void CMovementSimulation::SetBounds(CTFPlayer* pPlayer)
 {
 	if (pPlayer->entindex() == I::EngineClient->GetLocalPlayer())
@@ -639,7 +592,7 @@ void CMovementSimulation::RestoreBounds(CTFPlayer* pPlayer)
 	}
 }
 
-void CMovementSimulation::RunTick(MoveStorage& tMoveStorage, bool bPath, RunTickCallback* pCallback)
+void CMovementSimulation::RunTick(MoveStorage& tMoveStorage, bool bPath)
 {
 	if (tMoveStorage.m_bFailed || !tMoveStorage.m_pPlayer || !tMoveStorage.m_pPlayer->IsPlayer())
 		return;
@@ -689,8 +642,6 @@ void CMovementSimulation::RunTick(MoveStorage& tMoveStorage, bool bPath, RunTick
 	}
 
 	I::GameMovement->ProcessMovement(tMoveStorage.m_pPlayer, &tMoveStorage.m_MoveData);
-	if (pCallback)
-		(*pCallback)(tMoveStorage.m_MoveData);
 
 	tMoveStorage.m_MoveData.m_flClientMaxSpeed = flOldSpeed;
 
@@ -725,11 +676,6 @@ void CMovementSimulation::RunTick(MoveStorage& tMoveStorage, bool bPath, RunTick
 
 	if (bPath)
 		tMoveStorage.m_vPath.push_back(tMoveStorage.m_MoveData.m_vecAbsOrigin);
-}
-
-void CMovementSimulation::RunTick(MoveStorage& tMoveStorage, bool bPath, RunTickCallback fCallback)
-{
-	RunTick(tMoveStorage, bPath, &fCallback);
 }
 
 void CMovementSimulation::Restore(MoveStorage& tMoveStorage)

@@ -330,7 +330,7 @@ void CAutoHeal::GetDangers(CTFPlayer* pTarget, bool bVaccinator, float& flBullet
 			else if (bClassic || !bZoom)
 				flDamage = SDK::AttribHookValue(50.f, "bodyshot_damage_modify", pWeapon);
 			else
-				flDamage = 150.f, flMult = flMult = std::max(bHeadshot || bClassic ? 3.f : bPiss ? 1.36f : 1.f, flMult);
+				flDamage = 150.f, flMult = std::max(bHeadshot || bClassic ? 3.f : bPiss ? 1.36f : 1.f, flMult);
 			break;
 		}
 		case TF_WEAPON_COMPOUND_BOW:
@@ -616,10 +616,6 @@ void CAutoHeal::AutoVaccinator(CUserCmd* pCmd)
 	if (flTargetDanger >= 1.f)
 		ActivateResistType(pCmd, iTargetResist);
 
-	if (m_bPreventResistSwap)
-		pCmd->buttons &= ~IN_RELOAD;
-	if (m_bPreventResistCharge)
-		pCmd->buttons &= ~IN_ATTACK2;
 	if (pCmd->buttons & IN_RELOAD && !(G::LastUserCmd->buttons & IN_RELOAD))
 	{
 		m_iResistType = (m_iResistType + 1) % 3;
@@ -821,9 +817,8 @@ void CAutoHeal::Event(IGameEvent* pEvent, uint32_t uHash)
 		if (!Vars::Aimbot::Healing::AutoVaccinator.Value)
 			return;
 
-		//auto pLocal = H::Entities.GetLocal();
 		auto pWeapon = H::Entities.GetWeapon()->As<CWeaponMedigun>();
-		if (/*!pLocal ||*/ !pWeapon || pWeapon->GetWeaponID() != TF_WEAPON_MEDIGUN || pWeapon->GetMedigunType() != MEDIGUN_RESIST)
+		if (!pWeapon || pWeapon->GetWeaponID() != TF_WEAPON_MEDIGUN || pWeapon->GetMedigunType() != MEDIGUN_RESIST)
 			return;
 
 		int iVictim = I::EngineClient->GetPlayerForUserID(pEvent->GetInt("userid"));
@@ -841,7 +836,7 @@ void CAutoHeal::Event(IGameEvent* pEvent, uint32_t uHash)
 			return;
 
 		auto pEntity = I::ClientEntityList->GetClientEntity(iAttacker)->As<CTFPlayer>();
-		if (!pEntity || !pEntity->IsPlayer() /*|| ShouldIgnore(pEntity, pLocal, pWeapon)*/)
+		if (!pEntity || !pEntity->IsPlayer())
 			return;
 
 		auto pWeapon2 = pEntity->m_hActiveWeapon()->As<CTFWeaponBase>();

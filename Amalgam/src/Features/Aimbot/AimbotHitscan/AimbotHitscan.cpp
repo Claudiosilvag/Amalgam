@@ -1,12 +1,10 @@
 #include "AimbotHitscan.h"
 
-#include "../Aimbot.h"
 #include "../../Ticks/Ticks.h"
 #include "../../Resolver/Resolver.h"
 #include "../../NoSpread/NoSpread.h"
 #include "../../Simulation/MovementSimulation/MovementSimulation.h"
 #include "../../Visuals/Visuals.h"
-#include "../../AntiCheatCompatibility/AntiCheatCompatibility.h"
 #include "../../Players/PlayerUtils.h"
 #include "../../Output/Output.h"
 
@@ -712,8 +710,7 @@ bool CAimbotHitscan::Aim(const Vec3& vCurAngle, Vec3 vToAngle, Vec3& vOut, int i
 		break;
 	}
 
-	//if (iMethod != Vars::Aimbot::General::AimTypeEnum::Silent || F::AntiCheatCompatibility.Active())
-		Math::ClampAngles(vOut);
+	Math::ClampAngles(vOut);
 	return bReturn;
 }
 
@@ -1048,7 +1045,6 @@ void CAimbotHitscan::Run(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUserCmd* pC
 			switch (nWeaponID)
 			{
 			case TF_WEAPON_MEDIGUN:
-			//case TF_WEAPON_LASER_POINTER: // we can psilent with the wrangler though probably with some hacks
 				G::SilentAngles = false, G::PSilentAngles = true;
 			}
 		}
