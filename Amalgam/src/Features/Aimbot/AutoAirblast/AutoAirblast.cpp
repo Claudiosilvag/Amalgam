@@ -216,8 +216,8 @@ static inline const char* ProjectileName(CBaseEntity* pProjectile)
 
 void CAutoAirblast::RunShortCircuit(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUserCmd* pCmd)
 {
-	if (!Vars::Aimbot::ShortCircuit::AutoShortCircuit.Value || !pWeapon || pWeapon->GetWeaponID() != TF_WEAPON_MECHANICAL_ARM
-		|| !G::CanSecondaryAttack || !pLocal->IsAlive() || pLocal->IsTaunting() || pLocal->m_nWaterLevel() >= 3) // doesn't fire underwater
+	if (!Vars::Aimbot::ShortCircuit::AutoShortCircuit.Value || pWeapon->GetWeaponID() != TF_WEAPON_MECHANICAL_ARM
+		|| !G::CanSecondaryAttack || pLocal->m_nWaterLevel() >= 3) // doesn't fire underwater (alive, not taunting: Aimbot::ShouldRun)
 		return;
 
 	// the orb costs 65 metal, keep at least the minimum for repairs
@@ -321,6 +321,5 @@ void CAutoAirblast::RunShortCircuit(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, C
 	G::PSilentAngles = true;
 	G::Attacking = true;
 	pCmd->buttons |= IN_ATTACK2;
-	if (pBestProjectile)
-		F::Output.Automation("Auto short circuit", std::format("bola contra {}", ProjectileName(pBestProjectile)));
+	F::Output.Automation("Auto short circuit", std::format("bola contra {}", ProjectileName(pBestProjectile)));
 }

@@ -8,6 +8,7 @@
 #define PARTY_TAG (FRIEND_TAG-1)
 #define F2P_TAG (PARTY_TAG-1)
 #define TAG_COUNT (-F2P_TAG)
+#define RAGE_TAG_NAME "Rage" // custom tag made by auto rage, forces crits with crit rage targets
 
 #define LOCAL "Local"
 #define FRIEND "Friend"

@@ -202,7 +202,7 @@ int COffscreenArrows::DrawUberAlert(CTFPlayer* pLocal, int iLine)
 	const double dTime = SDK::PlatFloatTime();
 	const Color_t tColor = F::FakeLag.AlertColor();
 
-	bool bUber = false, bKritz = false, bNew = false;
+	bool bAny = false, bUber = false, bNew = false;
 	for (auto pEntity : H::Entities.GetGroup(EntityEnum::PlayerEnemy))
 	{
 		auto pPlayer = pEntity->As<CTFPlayer>();
@@ -217,10 +217,9 @@ int COffscreenArrows::DrawUberAlert(CTFPlayer* pLocal, int iLine)
 		if (vEyePos.DistTo(vCenter) > flRange)
 			continue;
 
+		bAny = true;
 		if (bInvulnerable)
 			bUber = true;
-		else
-			bKritz = true;
 		// full brightness all the way out to the alert distance
 		DrawArrowTo(vEyePos, vCenter, tColor, int(H::Draw.Scale(120, Scale_Round)), flRange / 0.9f);
 		if (Alerted(m_mUberAlerted, pPlayer->entindex(), dTime))
@@ -229,7 +228,7 @@ int COffscreenArrows::DrawUberAlert(CTFPlayer* pLocal, int iLine)
 
 	if (bNew && Vars::Visuals::Line::UberAlertSound.Value)
 		I::EngineClient->ClientCmd_Unrestricted("play common/warning");
-	if (!bUber && !bKritz)
+	if (!bAny)
 		return 0;
 
 	F::FakeLag.DrawAlert(bUber ? "UBER ENEMIGO" : "KRITZ ENEMIGO", iLine);

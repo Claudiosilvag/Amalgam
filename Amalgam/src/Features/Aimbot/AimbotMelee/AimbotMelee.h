@@ -7,7 +7,7 @@ class CAimbotMelee
 {
 private:
 	void UpdateInfo(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUserCmd* pCmd, const std::vector<Target_t>& vTargets);
-	bool CanBackstab(CBaseEntity* pTarget, CTFPlayer* pLocal, Vec3 vEyeAngles, float* pMargin = nullptr);
+	bool CanBackstab(CBaseEntity* pTarget, CTFPlayer* pLocal, Vec3 vEyeAngles, float& flMarginOut);
 	int CanHit(Target_t& tTarget, CTFPlayer* pLocal, CTFWeaponBase* pWeapon);
 	
 	bool Aim(const Vec3& vCurAngle, const Vec3& vToAngle, Vec3& vOut, int iMethod = Vars::Aimbot::General::AimType.Value);
@@ -49,6 +49,7 @@ public:
 	bool m_bWhipOnly = false; // auto whip is running the aimbot without the aim key, only target teammates
 	int m_iDashState = 0; // 1 dash, 2 going around, 3 to the back, 4 warp backstab
 	double m_dDashTime = 0.0;
+	bool IsDashing() { return m_iDashState && SDK::PlatFloatTime() - m_dDashTime < 0.25; } // the dash moved us in the last moment
 };
 
 ADD_FEATURE(CAimbotMelee, AimbotMelee);

@@ -30,8 +30,8 @@ bool CAimbotMelee::IsWhip(CTFWeaponBase* pWeapon)
 }
 
 bool CAimbotMelee::CanWhipTeammate(CTFPlayer* pLocal, CTFPlayer* pPlayer)
-{	// don't waste swings on teammates that already have the speed boost
-	return pPlayer != pLocal && pPlayer->IsAlive() && !pPlayer->IsAGhost() && !pPlayer->InCond(TF_COND_SPEED_BOOST);
+{	// don't waste swings on teammates that already have the speed boost (ShouldIgnore already drops us, the dead and ghosts)
+	return !pPlayer->InCond(TF_COND_SPEED_BOOST);
 }
 
 static inline std::vector<Target_t> GetTargets(CTFPlayer* pLocal, CTFWeaponBase* pWeapon)
@@ -251,7 +251,7 @@ void CAimbotMelee::UpdateInfo(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUserCm
 		F::MoveSim.Restore(tMoveStorage);
 }
 
-bool CAimbotMelee::CanBackstab(CBaseEntity* pTarget, CTFPlayer* pLocal, Vec3 vEyeAngles, float* pMargin)
+bool CAimbotMelee::CanBackstab(CBaseEntity* pTarget, CTFPlayer* pLocal, Vec3 vEyeAngles, float& flMarginOut)
 {
 	if (!pTarget->IsPlayer() || pTarget->m_iTeamNum() == pLocal->m_iTeamNum())
 		return false;
@@ -347,8 +347,7 @@ bool CAimbotMelee::CanBackstab(CBaseEntity* pTarget, CTFPlayer* pLocal, Vec3 vEy
 			return false;
 	}
 
-	if (pMargin)
-		*pMargin = flMargin;
+	flMarginOut = flMargin;
 	return flMargin >= Vars::Aimbot::Melee::BackstabMargin.Value;
 }
 
@@ -438,7 +437,7 @@ int CAimbotMelee::CanHit(Target_t& tTarget, CTFPlayer* pLocal, CTFWeaponBase* pW
 		auto pRecord = vRecords[i];
 		// possibly account melee bounds as well?
 		tTarget.m_vPos = m_vEyePos.Clamp(pRecord->m_vOrigin + pRecord->m_vMins, pRecord->m_vOrigin + pRecord->m_vMaxs);
-		if (Vars::Aimbot::Melee::AutoBackstab.Value && pWeapon->GetWeaponID() == TF_WEAPON_KNIFE)
+		if (bBackstab)
 			tTarget.m_vPos.x = pRecord->m_vOrigin.x, tTarget.m_vPos.y = pRecord->m_vOrigin.y;
 		Aim(G::CurrentUserCmd->viewangles, Math::CalcAngle(m_vEyePos, tTarget.m_vPos), tTarget.m_vAngleTo);
 		if (!F::AimbotGlobal.ShouldAimAtAngle(tTarget.m_vAngleTo))
@@ -465,7 +464,7 @@ int CAimbotMelee::CanHit(Target_t& tTarget, CTFPlayer* pLocal, CTFWeaponBase* pW
 
 		float flMargin = 0.f;
 		if (bReturn && bBackstab)
-			bReturn = CanBackstab(tTarget.m_pEntity, pLocal, tTarget.m_vAngleTo, &flMargin);
+			bReturn = CanBackstab(tTarget.m_pEntity, pLocal, tTarget.m_vAngleTo, flMargin);
 		
 		tTarget.m_pEntity->SetAbsOrigin(vRestoreOrigin);
 		tTarget.m_pEntity->m_vecMins() = vRestoreMins;
@@ -1115,8 +1114,7 @@ void CAimbotMelee::RunAutoDash(CTFPlayer* pLocal, CUserCmd* pCmd)
 
 int CAimbotMelee::DrawDash(CTFPlayer* pLocal, int iLine)
 {
-	if (!Vars::Aimbot::Melee::DashIndicator.Value || !m_iDashState || !pLocal->IsAlive()
-		|| SDK::PlatFloatTime() - m_dDashTime > 0.25)
+	if (!Vars::Aimbot::Melee::DashIndicator.Value || !IsDashing() || !pLocal->IsAlive())
 		return 0;
 
 	const char* sText = "DASH";

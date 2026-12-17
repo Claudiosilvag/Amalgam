@@ -481,10 +481,10 @@ void CMisc::AutoRage(IGameEvent* pEvent)
 	if (!uAccountID || ++m_mRageKills[uAccountID] < Vars::Misc::Automation::AutoRageKills.Value)
 		return;
 
-	int iRage = F::PlayerUtils.GetTag("Rage");
+	int iRage = F::PlayerUtils.GetTag(RAGE_TAG_NAME);
 	if (iRage == -1)
 	{
-		F::PlayerUtils.m_vTags.push_back({ "Rage", { 255, 0, 0, 255 }, 2 });
+		F::PlayerUtils.m_vTags.push_back({ RAGE_TAG_NAME, { 255, 0, 0, 255 }, 2 });
 		F::PlayerUtils.m_bSave = true;
 		iRage = int(F::PlayerUtils.m_vTags.size()) - 1;
 	}

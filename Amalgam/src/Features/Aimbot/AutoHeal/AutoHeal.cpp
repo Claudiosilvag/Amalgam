@@ -774,7 +774,7 @@ void CAutoHeal::RunEmergency(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUserCmd
 	m_bEmergencyMedigun = false;
 	m_iEmergencyArrow = 0;
 	m_bTeamArrow = false;
-	if (SDK::FriendlyFire() || !pLocal->IsAlive() || pLocal->IsTaunting())
+	if (SDK::FriendlyFire()) // alive and not taunting already checked by Aimbot::ShouldRun
 	{
 		m_iEmergencyHold = 0;
 		return;
