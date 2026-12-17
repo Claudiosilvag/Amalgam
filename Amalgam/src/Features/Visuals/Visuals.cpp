@@ -571,8 +571,6 @@ void CVisuals::ThirdPerson(CTFPlayer* pLocal, CViewSetup* pView)
 		return I::Input->CAM_ToFirstPerson();
 
 	const bool bForce = pLocal->IsTaunting() || pLocal->IsAGhost() || pLocal->InCond(TF_COND_HALLOWEEN_KART) || pLocal->InCond(TF_COND_STUNNED) && pLocal->m_iStunFlags() & (TF_STUN_CONTROLS | TF_STUN_LOSER_STATE);
-	//if (bForce)
-	//	return;
 
 	if (Vars::Visuals::Thirdperson::Enabled.Value && !SDK::CleanScreenshot() || bForce)
 		I::Input->CAM_ToThirdPerson();
@@ -701,20 +699,36 @@ void CVisuals::Event(IGameEvent* pEvent, uint32_t uHash)
 	}
 }
 
+// where a player's aim ends: from their eyes to their laser dot if they have one (snipers), otherwise straight
+// ahead, cut at the first thing the shot would hit
+static inline std::pair<Vec3, Vec3> GetSightLine(CTFPlayer* pPlayer, std::unordered_map<IClientEntity*, Vec3>& mDots)
+{
+	Vec3 vShootPos = pPlayer->m_vecOrigin() + pPlayer->GetViewOffset();
+	Vec3 vForward; Math::AngleVectors(pPlayer->GetEyeAngles(), &vForward);
+	Vec3 vShootEnd = mDots.contains(pPlayer) ? mDots[pPlayer] : vShootPos + (vForward * 8192.f);
+
+	CGameTrace trace = {};
+	CTraceFilterHitscan filter = {};
+	filter.pSkip = pPlayer;
+	SDK::Trace(vShootPos, vShootEnd, MASK_SHOT, &filter, &trace);
+
+	return { vShootPos, trace.endpos };
+}
+
 void CVisuals::Store()
 {
 	m_vSightLines.clear();
 
+	std::unordered_map<IClientEntity*, Vec3> mDots = {}; // laser dot of each sniper, by owner
+	for (auto pEntity : H::Entities.GetGroup(EntityEnum::SniperDots))
+	{
+		if (auto pOwner = pEntity->m_hOwnerEntity().Get())
+			mDots[pOwner] = pEntity->m_vecOrigin();
+	}
+
 	std::unordered_mapset<CBaseEntity*> mSniperLines = {};
 	if (Vars::Visuals::Line::SniperSightlines.Value && Vars::Colors::SniperSightline.Value.a)
 	{
-		std::unordered_map<IClientEntity*, Vec3> mDots = {};
-		for (auto pEntity : H::Entities.GetGroup(EntityEnum::SniperDots))
-		{
-			if (auto pOwner = pEntity->m_hOwnerEntity().Get())
-				mDots[pOwner] = pEntity->m_vecOrigin();
-		}
-
 		for (auto pEntity : H::Entities.GetGroup(EntityEnum::PlayerEnemy))
 		{
 			auto pPlayer = pEntity->As<CTFPlayer>();
@@ -734,16 +748,8 @@ void CVisuals::Store()
 				continue;
 			}
 
-			Vec3 vShootPos = pPlayer->m_vecOrigin() + pPlayer->GetViewOffset();
-			Vec3 vForward; Math::AngleVectors(pPlayer->GetEyeAngles(), &vForward);
-			Vec3 vShootEnd = mDots.contains(pPlayer) ? mDots[pPlayer] : vShootPos + (vForward * 8192.f);
-
-			CGameTrace trace = {};
-			CTraceFilterHitscan filter = {};
-			filter.pSkip = pPlayer;
-			SDK::Trace(vShootPos, vShootEnd, MASK_SHOT, &filter, &trace);
-
-			m_vSightLines.emplace_back(vShootPos, trace.endpos, Vars::Colors::SniperSightline.Value, false);
+			auto [vShootPos, vShootEnd] = GetSightLine(pPlayer, mDots);
+			m_vSightLines.emplace_back(vShootPos, vShootEnd, Vars::Colors::SniperSightline.Value, false);
 			mSniperLines[pEntity] = true;
 		}
 	}
@@ -852,14 +858,6 @@ void CVisuals::Store()
 	}
 
 	{
-		std::unordered_map<IClientEntity*, Vec3> mDots = {};
-
-		for (auto pEntity : H::Entities.GetGroup(EntityEnum::SniperDots))
-		{
-			if (auto pOwner = pEntity->m_hOwnerEntity().Get())
-				mDots[pOwner] = pEntity->m_vecOrigin();
-		}
-
 		for (auto pEntity : H::Entities.GetGroup(EntityEnum::PlayerAll))
 		{
 			auto pPlayer = pEntity->As<CTFPlayer>();
@@ -872,16 +870,8 @@ void CVisuals::Store()
 				!pWeapon || pWeapon->GetWeaponID() == TF_WEAPON_COMPOUND_BOW || pWeapon->GetWeaponID() == TF_WEAPON_MINIGUN)
 				continue;
 
-			Vec3 vShootPos = pPlayer->m_vecOrigin() + pPlayer->GetViewOffset();
-			Vec3 vForward; Math::AngleVectors(pPlayer->GetEyeAngles(), &vForward);
-			Vec3 vShootEnd = mDots.contains(pPlayer) ? mDots[pPlayer] : vShootPos + (vForward * 8192.f);
-
-			CGameTrace trace = {};
-			CTraceFilterHitscan filter = {};
-			filter.pSkip = pPlayer;
-			SDK::Trace(vShootPos, vShootEnd, MASK_SHOT, &filter, &trace);
-
-			m_vSightLines.emplace_back(vShootPos, trace.endpos, F::Groups.GetColor(pPlayer, pGroup), !(pGroup->m_iSightlines & SightlinesEnum::IgnoreZ));
+			auto [vShootPos, vShootEnd] = GetSightLine(pPlayer, mDots);
+			m_vSightLines.emplace_back(vShootPos, vShootEnd, F::Groups.GetColor(pPlayer, pGroup), !(pGroup->m_iSightlines & SightlinesEnum::IgnoreZ));
 		}
 	}
 }

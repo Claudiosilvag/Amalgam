@@ -5,7 +5,7 @@
 #include "../../Output/Output.h"
 #include "../../Aimbot/AimbotMelee/AimbotMelee.h"
 
-static inline bool RayHitsBox(const Vec3& vStart, const Vec3& vDir, const Vec3& vMins, const Vec3& vMaxs, float flLimit = 8192.f, float* pEntry = nullptr)
+static inline bool RayHitsBox(const Vec3& vStart, const Vec3& vDir, const Vec3& vMins, const Vec3& vMaxs, float flLimit, float& flEntry)
 {
 	float flMin = 0.f, flMax = flLimit;
 	for (int i = 0; i < 3; i++)
@@ -24,8 +24,7 @@ static inline bool RayHitsBox(const Vec3& vStart, const Vec3& vDir, const Vec3& 
 		if (flMin > flMax)
 			return false;
 	}
-	if (pEntry)
-		*pEntry = flMin;
+	flEntry = flMin;
 	return true;
 }
 
@@ -58,7 +57,7 @@ bool CFakeLag::SniperAiming(CTFPlayer* pLocal, CTFPlayer* pPlayer)
 	else
 		Math::AngleVectors(pPlayer->GetEyeAngles(), &vDir); // no dot, fall back on their eye angles
 
-	if (!RayHitsBox(vEye, vDir, vMins - vPad, vMaxs + vPad, flLimit, &flEntry))
+	if (!RayHitsBox(vEye, vDir, vMins - vPad, vMaxs + vPad, flLimit, flEntry))
 		return false;
 
 	// check for a wall where their line crosses us, not at our center: a sniper who only has our
@@ -83,8 +82,7 @@ bool CFakeLag::AutoTriggered(CTFPlayer* pLocal, CTFWeaponBase* pWeapon)
 	// with the spy the dash for the backstab wins: choking while it moves us sends the commands in
 	// bursts and the stab lands late, and adaptive cuts out as soon as we get far enough anyway.
 	// every other class keeps the fakelag, even while the dash is moving them
-	if (pLocal->m_iClass() == TF_CLASS_SPY && F::AimbotMelee.m_iDashState
-		&& SDK::PlatFloatTime() - F::AimbotMelee.m_dDashTime < 0.25)
+	if (pLocal->m_iClass() == TF_CLASS_SPY && F::AimbotMelee.IsDashing())
 		return false;
 
 	const Vec3 vOrigin = pLocal->m_vecOrigin();

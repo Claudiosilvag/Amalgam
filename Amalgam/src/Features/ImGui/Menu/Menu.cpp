@@ -2648,18 +2648,6 @@ void CMenu::MenuSettings(int iTab)
 	{
 		if (BeginTable("ConfigSettingsTable", 2))
 		{
-			/*
-			if (Section("Config"))
-			{
-				static int iCurrentType = 0;
-				PushFont(F::Render.FontBold);
-				FTabs({ "GENERAL", "VISUAL", }, &iCurrentType, { H::Draw.Scale(20), H::Draw.Scale(28) }, { GetWindowWidth(), 0 }, FTabsEnum::AlignReverse | FTabsEnum::Fit);
-				SetCursorPosY(GetCursorPosY() - H::Draw.Scale());
-				PopFont();
-
-				switch (iCurrentType)
-			*/
-
 			auto fDrawConfigs = [](std::string& sStaticName, bool bVisual = false)
 			{
 				auto& sPath = !bVisual ? F::Configs.m_sConfigPath : F::Configs.m_sVisualsPath;
@@ -2821,8 +2809,6 @@ void CMenu::MenuSettings(int iTab)
 			PushStyleColor(ImGuiCol_Text, F::Render.Inactive.Value);
 			SetCursorPosX(GetCursorPosX() + GetStyle().WindowPadding.x);
 			FText("Built @ " __DATE__ ", " __TIME__ ", " __CONFIGURATION__);
-			//SetCursorPosX(GetCursorPosX() + GetStyle().WindowPadding.x);
-			//FText(std::format("Time @ {}, {}", SDK::GetDate(), SDK::GetTime()).c_str());
 			PopStyleColor();
 
 			/* Column 2 */
@@ -3582,29 +3568,6 @@ void CMenu::MenuSettings(int iTab)
 				}
 			} EndSection();
 		}
-		/*
-		if (Vars::Debug::Options.Value)
-		{
-			if (Section("Convar spoofer"))
-			{
-				static std::string sName = "", sValue = "";
-
-				FSDropdown("Convar", &sName, {}, FDropdownEnum::Left);
-				FSDropdown("Value", &sValue, {}, FDropdownEnum::Right);
-				if (FButton("Send"))
-				{
-					if (auto pNetChan = static_cast<CNetChannel*>(I::EngineClient->GetNetChannelInfo()))
-					{
-						SDK::Output("Convar", std::format("Sent {} as {}", sName, sValue).c_str(), Vars::Menu::Theme::Accent.Value);
-						NET_SetConVar cmd(sName.c_str(), sValue.c_str());
-						pNetChan->SendNetMsg(cmd);
-
-						sName = sValue = "";
-					}
-				}
-			} EndSection();
-		}
-		*/
 #ifdef WORLD_DEBUG
 		if (Section("World"))
 		{

@@ -30,8 +30,8 @@ bool CAimbotMelee::IsWhip(CTFWeaponBase* pWeapon)
 }
 
 bool CAimbotMelee::CanWhipTeammate(CTFPlayer* pLocal, CTFPlayer* pPlayer)
-{	// don't waste swings on teammates that already have the speed boost
-	return pPlayer != pLocal && pPlayer->IsAlive() && !pPlayer->IsAGhost() && !pPlayer->InCond(TF_COND_SPEED_BOOST);
+{	// don't waste swings on teammates that already have the speed boost (ShouldIgnore already drops us, the dead and ghosts)
+	return !pPlayer->InCond(TF_COND_SPEED_BOOST);
 }
 
 static inline std::vector<Target_t> GetTargets(CTFPlayer* pLocal, CTFWeaponBase* pWeapon)
@@ -251,7 +251,7 @@ void CAimbotMelee::UpdateInfo(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUserCm
 		F::MoveSim.Restore(tMoveStorage);
 }
 
-bool CAimbotMelee::CanBackstab(CBaseEntity* pTarget, CTFPlayer* pLocal, Vec3 vEyeAngles, float* pMargin)
+bool CAimbotMelee::CanBackstab(CBaseEntity* pTarget, CTFPlayer* pLocal, Vec3 vEyeAngles, float& flMarginOut)
 {
 	if (!pTarget->IsPlayer() || pTarget->m_iTeamNum() == pLocal->m_iTeamNum())
 		return false;
@@ -347,8 +347,7 @@ bool CAimbotMelee::CanBackstab(CBaseEntity* pTarget, CTFPlayer* pLocal, Vec3 vEy
 			return false;
 	}
 
-	if (pMargin)
-		*pMargin = flMargin;
+	flMarginOut = flMargin;
 	return flMargin >= Vars::Aimbot::Melee::BackstabMargin.Value;
 }
 
@@ -438,7 +437,7 @@ int CAimbotMelee::CanHit(Target_t& tTarget, CTFPlayer* pLocal, CTFWeaponBase* pW
 		auto pRecord = vRecords[i];
 		// possibly account melee bounds as well?
 		tTarget.m_vPos = m_vEyePos.Clamp(pRecord->m_vOrigin + pRecord->m_vMins, pRecord->m_vOrigin + pRecord->m_vMaxs);
-		if (Vars::Aimbot::Melee::AutoBackstab.Value && pWeapon->GetWeaponID() == TF_WEAPON_KNIFE)
+		if (bBackstab)
 			tTarget.m_vPos.x = pRecord->m_vOrigin.x, tTarget.m_vPos.y = pRecord->m_vOrigin.y;
 		Aim(G::CurrentUserCmd->viewangles, Math::CalcAngle(m_vEyePos, tTarget.m_vPos), tTarget.m_vAngleTo);
 		if (!F::AimbotGlobal.ShouldAimAtAngle(tTarget.m_vAngleTo))
@@ -465,7 +464,7 @@ int CAimbotMelee::CanHit(Target_t& tTarget, CTFPlayer* pLocal, CTFWeaponBase* pW
 
 		float flMargin = 0.f;
 		if (bReturn && bBackstab)
-			bReturn = CanBackstab(tTarget.m_pEntity, pLocal, tTarget.m_vAngleTo, &flMargin);
+			bReturn = CanBackstab(tTarget.m_pEntity, pLocal, tTarget.m_vAngleTo, flMargin);
 		
 		tTarget.m_pEntity->SetAbsOrigin(vRestoreOrigin);
 		tTarget.m_pEntity->m_vecMins() = vRestoreMins;
@@ -521,14 +520,6 @@ int CAimbotMelee::CanHit(Target_t& tTarget, CTFPlayer* pLocal, CTFWeaponBase* pW
 
 bool CAimbotMelee::Aim(const Vec3& vCurAngle, const Vec3& vToAngle, Vec3& vOut, int iMethod)
 {
-	/*
-	if (Vec3* pHoldAngle = F::Ticks.GetShootAngle())
-	{
-		vOut = *pHoldAngle;
-		return true;
-	}
-	*/
-
 	bool bReturn = false;
 	switch (iMethod)
 	{
@@ -592,10 +583,9 @@ static inline void DrawVisuals(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUserC
 	G::AimPoint = { tTarget.m_vPos, I::GlobalVars->tickcount };
 
 	bool bPath = Vars::Visuals::Prediction::SwingLines.Value && Vars::Visuals::Prediction::PlayerPath.Value;
-	//bool bLine = Vars::Visuals::Line::TracersEnabled.Value;
 	bool bBoxes = Vars::Visuals::Hitbox::BonesEnabled.Value & Vars::Visuals::Hitbox::BonesEnabledEnum::OnShot;
 	bool bRealPath = Vars::Visuals::Prediction::RealPath.Value;
-	if (bPath /*|| bLine*/ || bBoxes || bRealPath)
+	if (bPath || bBoxes || bRealPath)
 	{
 		if (pCmd->buttons & IN_ATTACK && G::CanPrimaryAttack && pWeapon->m_flSmackTime() < 0.f)
 		{
@@ -625,26 +615,10 @@ static inline void DrawVisuals(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUserC
 		}
 		if (G::Attacking == 1)
 		{
-			//if (bLine)
-			//{
-			//	Vec3 vEyePos = pLocal->GetShootPos();
-			//	float flDist = vEyePos.DistTo(tTarget.m_vPos);
-			//	Vec3 vForward; Math::AngleVectors(tTarget.m_vAngleTo, &vForward);
-
-			//	if (Vars::Colors::LineIgnoreZ.Value.a)
-			//		G::LineStorage.emplace_back(std::pair<Vec3, Vec3>(vEyePos, vEyePos + vForward * flDist), I::GlobalVars->curtime + Vars::Visuals::Line::DrawDuration.Value, Vars::Colors::LineIgnoreZ.Value);
-			//	if (Vars::Colors::Line.Value.a)
-			//		G::LineStorage.emplace_back(std::pair<Vec3, Vec3>(vEyePos, vEyePos + vForward * flDist), I::GlobalVars->curtime + Vars::Visuals::Line::DrawDuration.Value, Vars::Colors::Line.Value, true);
-			//}
 			if (bBoxes)
 			{
 				auto vBoxes = F::Visuals.GetHitboxes(tTarget.m_pRecord->m_aBones, tTarget.m_pEntity->As<CBaseAnimating>());
 				G::BoxStorage.insert(G::BoxStorage.end(), vBoxes.begin(), vBoxes.end());
-
-				//if (Vars::Colors::BoneHitboxEdgeIgnoreZ.Value.a || Vars::Colors::BoneHitboxFaceIgnoreZ.Value.a)
-				//	G::BoxStorage.emplace_back(tTarget.m_pRecord->m_vOrigin, tTarget.m_pRecord->m_vMins, tTarget.m_pRecord->m_vMaxs, Vec3(), I::GlobalVars->curtime + Vars::Visuals::Hitbox::DrawDuration.Value, Vars::Colors::BoneHitboxEdgeIgnoreZ.Value, Vars::Colors::BoneHitboxFaceIgnoreZ.Value);
-				//if (Vars::Colors::BoneHitboxEdge.Value.a || Vars::Colors::BoneHitboxFace.Value.a)
-				//	G::BoxStorage.emplace_back(tTarget.m_pRecord->m_vOrigin, tTarget.m_pRecord->m_vMins, tTarget.m_pRecord->m_vMaxs, Vec3(), I::GlobalVars->curtime + Vars::Visuals::Hitbox::DrawDuration.Value, Vars::Colors::BoneHitboxEdge.Value, Vars::Colors::BoneHitboxFace.Value, true);
 			}
 		}
 	}
@@ -672,9 +646,6 @@ void CAimbotMelee::Run(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUserCmd* pCmd
 	auto vTargets = F::AimbotGlobal.ManageTargets(GetTargets, pLocal, pWeapon, Vars::Aimbot::General::TargetSelectionEnum::Distance);
 	if (vTargets.empty())
 		return;
-
-	//if (!G::AimTarget.m_iEntIndex)
-	//	G::AimTarget = { vTargets.front().m_pEntity->entindex(), I::GlobalVars->tickcount, 0 };
 
 	UpdateInfo(pLocal, pWeapon, pCmd, vTargets);
 	for (auto& tTarget : vTargets)
@@ -1115,8 +1086,7 @@ void CAimbotMelee::RunAutoDash(CTFPlayer* pLocal, CUserCmd* pCmd)
 
 int CAimbotMelee::DrawDash(CTFPlayer* pLocal, int iLine)
 {
-	if (!Vars::Aimbot::Melee::DashIndicator.Value || !m_iDashState || !pLocal->IsAlive()
-		|| SDK::PlatFloatTime() - m_dDashTime > 0.25)
+	if (!Vars::Aimbot::Melee::DashIndicator.Value || !IsDashing() || !pLocal->IsAlive())
 		return 0;
 
 	const char* sText = "DASH";

@@ -7,8 +7,6 @@
 #include "AutoAirblast/AutoAirblast.h"
 #include "AutoHeal/AutoHeal.h"
 #include "AutoRocketJump/AutoRocketJump.h"
-#include "../Misc/Misc.h"
-#include "../Visuals/Visuals.h"
 #include "../Output/Output.h"
 
 bool CAimbot::ShouldRun(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUserCmd* pCmd)

@@ -303,19 +303,22 @@ int CCritHack::GetCritRequest(CUserCmd* pCmd, CTFPlayer* pLocal, CTFWeaponBase* 
 	bool bCanCrit = m_iAvailableCrits > 0 && !m_bCritBanned;
 
 	bool bForce = bCanCrit && Vars::CritHack::ForceCrits.Value;
+	auto fAimTargetIsEnemyPlayer = [&]() -> bool
+	{
+		auto pEntity = I::ClientEntityList->GetClientEntity(G::AimTarget.m_iEntIndex)->As<CBaseEntity>();
+		return pEntity && pEntity->IsPlayer() && (SDK::FriendlyFire() || pLocal->m_iTeamNum() != pEntity->m_iTeamNum());
+	};
 	if (bCanCrit && m_bMelee && Vars::CritHack::AlwaysMeleeCrit.Value
 		&& (Vars::Aimbot::General::AutoShoot.Value ? pCmd->buttons & IN_ATTACK && !(G::OriginalCmd.buttons & IN_ATTACK) : Vars::Aimbot::General::AimType.Value)
 		&& G::AimTarget.m_iEntIndex)
 	{
-		auto pEntity = I::ClientEntityList->GetClientEntity(G::AimTarget.m_iEntIndex)->As<CBaseEntity>();
-		if (pEntity && pEntity->IsPlayer() && (SDK::FriendlyFire() || pLocal->m_iTeamNum() != pEntity->m_iTeamNum()))
+		if (fAimTargetIsEnemyPlayer())
 			bForce = true;
 	}
 	if (bCanCrit && Vars::CritHack::CritRageTargets.Value && G::AimTarget.m_iEntIndex)
 	{	// players tagged "Rage" in the playerlist
-		auto pEntity = I::ClientEntityList->GetClientEntity(G::AimTarget.m_iEntIndex)->As<CBaseEntity>();
-		int iRage = F::PlayerUtils.GetTag("Rage");
-		if (iRage != -1 && pEntity && pEntity->IsPlayer() && (SDK::FriendlyFire() || pLocal->m_iTeamNum() != pEntity->m_iTeamNum())
+		int iRage = F::PlayerUtils.GetTag(RAGE_TAG_NAME);
+		if (iRage != -1 && fAimTargetIsEnemyPlayer()
 			&& F::PlayerUtils.HasTag(G::AimTarget.m_iEntIndex, iRage))
 			bForce = true;
 	}

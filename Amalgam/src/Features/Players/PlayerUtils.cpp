@@ -109,25 +109,6 @@ void CPlayerlistUtils::RemoveTag(int iIndex, int iID, bool bSave, const char* sN
 	RemoveTag(iIndex, iID, bSave, sName, m_mPlayerTags);
 }
 
-bool CPlayerlistUtils::HasTags(uint32_t uAccountID, std::unordered_map<uint32_t, std::vector<int>>& mPlayerTags)
-{
-	if (!uAccountID)
-		return false;
-
-	return !mPlayerTags[uAccountID].empty();
-}
-bool CPlayerlistUtils::HasTags(int iIndex, std::unordered_map<uint32_t, std::vector<int>>& mPlayerTags)
-{
-	return HasTags(GetAccountID(iIndex), mPlayerTags);
-}
-bool CPlayerlistUtils::HasTags(uint32_t uAccountID)
-{
-	return HasTags(uAccountID, m_mPlayerTags);
-}
-bool CPlayerlistUtils::HasTags(int iIndex)
-{
-	return HasTags(iIndex, m_mPlayerTags);
-}
 
 bool CPlayerlistUtils::HasTag(uint32_t uAccountID, int iID, std::unordered_map<uint32_t, std::vector<int>>& mPlayerTags)
 {

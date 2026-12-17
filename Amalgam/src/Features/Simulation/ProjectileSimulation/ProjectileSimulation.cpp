@@ -1,6 +1,5 @@
 #include "ProjectileSimulation.h"
 
-#include "../../EnginePrediction/EnginePrediction.h"
 #include "../../NoSpread/NoSpreadProjectile/NoSpreadProjectile.h"
 #include "../../CritHack/CritHack.h"
 #include "../../Backtrack/Backtrack.h"
@@ -663,16 +662,6 @@ void CProjectileSimulation::RunTick(ProjectileInfo& tProjInfo, bool bPath) // bu
 
 		vOrigin += vVelocity * TICK_INTERVAL;
 	}
-
-	/* // params.maxVelocity limits velocity uniformly
-	static auto sv_maxvelocity = H::ConVars.FindVar("sv_maxvelocity");
-
-	Vec3 vVelocity;
-	m_pObj->GetVelocity(&vVelocity, nullptr);
-	float flMaxVel = sv_maxvelocity->GetFloat();
-	vVelocity = vVelocity.Clamp(-flMaxVel, flMaxVel);
-	m_pObj->SetVelocity(&vVelocity, nullptr);
-	*/
 }
 
 Vec3 CProjectileSimulation::GetOrigin()

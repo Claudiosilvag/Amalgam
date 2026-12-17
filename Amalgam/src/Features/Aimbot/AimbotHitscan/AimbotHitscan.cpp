@@ -1,12 +1,10 @@
 #include "AimbotHitscan.h"
 
-#include "../Aimbot.h"
 #include "../../Ticks/Ticks.h"
 #include "../../Resolver/Resolver.h"
 #include "../../NoSpread/NoSpread.h"
 #include "../../Simulation/MovementSimulation/MovementSimulation.h"
 #include "../../Visuals/Visuals.h"
-#include "../../AntiCheatCompatibility/AntiCheatCompatibility.h"
 #include "../../Players/PlayerUtils.h"
 #include "../../Output/Output.h"
 
@@ -415,8 +413,7 @@ std::vector<Vec3> CAimbotHitscan::GetHitboxPoints(CBaseEntity* pTarget, CTFWeapo
 	std::vector<Vec3> vPoints = { Vec3() };
 
 	bool bPlayer = pTarget->IsPlayer();
-	if (bPlayer && !F::AimbotGlobal.ShouldMultipoint(pTarget, nHitbox, Vars::Aimbot::Hitscan::MultipointHitboxes.Value)
-		|| pWeapon->GetWeaponID() == TF_WEAPON_LASER_POINTER)
+	if (bPlayer && !F::AimbotGlobal.ShouldMultipoint(pTarget, nHitbox, Vars::Aimbot::Hitscan::MultipointHitboxes.Value))
 		return vPoints;
 
 	switch (Vars::Aimbot::General::AimType.Value)
@@ -478,11 +475,10 @@ int CAimbotHitscan::CanHit(Target_t& tTarget, CTFPlayer* pLocal, CTFWeaponBase* 
 	}
 
 	bool bPlayer = tTarget.m_pEntity->IsPlayer();
-	bool bWrangler = false;
 	float flMaxRangeSqr = powf(pWeapon->GetRange(), 2.f);
 
 	std::vector<TickRecord*> vRecords = {};
-	if (F::Backtrack.GetRecords(tTarget.m_pEntity, vRecords) && !bWrangler)
+	if (F::Backtrack.GetRecords(tTarget.m_pEntity, vRecords))
 	{
 		vRecords = F::Backtrack.GetValidRecords(vRecords, pLocal);
 		if (vRecords.empty())
@@ -544,7 +540,7 @@ int CAimbotHitscan::CanHit(Target_t& tTarget, CTFPlayer* pLocal, CTFWeaponBase* 
 		bool bRunPeekCheck = vPeekPos.has_value();
 		auto aBones = pRecord->m_aBones;
 
-		GetHullInfo(tTarget.m_pEntity, bPlayer && !bWrangler ? pRecord : nullptr, &pHullTransform);
+		GetHullInfo(tTarget.m_pEntity, bPlayer ? pRecord : nullptr, &pHullTransform);
 		for (auto& tHitbox : vHitboxes)
 		{
 			GetHitboxInfo(tHitbox, tTarget.m_pEntity, aBones, &pTransform, &vMins, &vMaxs);
@@ -714,8 +710,7 @@ bool CAimbotHitscan::Aim(const Vec3& vCurAngle, Vec3 vToAngle, Vec3& vOut, int i
 		break;
 	}
 
-	//if (iMethod != Vars::Aimbot::General::AimTypeEnum::Silent || F::AntiCheatCompatibility.Active())
-		Math::ClampAngles(vOut);
+	Math::ClampAngles(vOut);
 	return bReturn;
 }
 
@@ -815,21 +810,17 @@ void CAimbotHitscan::TrackSentryRockets(CTFPlayer* pLocal)
 // returns 0 nothing, 1 aiming (letting the turret turn), 2 aiming and fire
 int CAimbotHitscan::WranglerRocket(CTFPlayer* pLocal, Target_t& tTarget, Vec3& vAngle)
 {
+	auto fReset = [&]() { m_iRocketHold = 0; return 0; }; // nothing to do this tick, start the turn wait over
+
 	auto pSentry = GetOwnSentry(pLocal);
 	const double dTime = SDK::PlatFloatTime();
 	if (!pSentry || pSentry->m_bMiniBuilding() || pSentry->m_iUpgradeLevel() < 3 || pSentry->m_bBuilding())
-	{
-		m_iRocketHold = 0;
-		return 0;
-	}
+		return fReset();
 
 	// rockets have a 3 second refire (TrackSentryRockets notices every one that leaves)
 	const int iRockets = pSentry->m_iAmmoRockets();
 	if (!iRockets || dTime - m_dLastRocketFire < 2.85)
-	{
-		m_iRocketHold = 0;
-		return 0;
-	}
+		return fReset();
 
 	constexpr float flRocketSpeed = 1100.f, flMaxDist = 3000.f;
 	const Vec3 vRocketPos = pSentry->m_vecOrigin() + Vec3(0.f, 0.f, 50.f);
@@ -837,10 +828,7 @@ int CAimbotHitscan::WranglerRocket(CTFPlayer* pLocal, Target_t& tTarget, Vec3& v
 
 	Vec3 vFeet = tTarget.m_pEntity->m_vecOrigin();
 	if (vRocketPos.DistTo(vFeet) > flMaxDist)
-	{
-		m_iRocketHold = 0;
-		return 0;
-	}
+		return fReset();
 	if (tTarget.m_iTargetType == TargetEnum::Player)
 	{	// walk them forward until the rocket would reach them
 		MoveStorage tMoveStorage;
@@ -873,10 +861,7 @@ int CAimbotHitscan::WranglerRocket(CTFPlayer* pLocal, Target_t& tTarget, Vec3& v
 	Vec3 vDot;
 	if (vRocketPos.DistTo(vAim) > flMaxDist || trace.endpos.DistTo(vAim) > 24.f
 		|| !GetWranglerDot(pLocal, vRocketPos, vAim, bGrounded ? 24.f : 100.f, false, vDot))
-	{
-		m_iRocketHold = 0;
-		return 0;
-	}
+		return fReset();
 
 	vAngle = Math::CalcAngle(vEyePos, vDot);
 	return ++m_iRocketHold >= TIME_TO_TICKS(0.12f) ? 2 : 1; // give the turret a moment to turn before firing
@@ -1060,7 +1045,6 @@ void CAimbotHitscan::Run(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUserCmd* pC
 			switch (nWeaponID)
 			{
 			case TF_WEAPON_MEDIGUN:
-			//case TF_WEAPON_LASER_POINTER: // we can psilent with the wrangler though probably with some hacks
 				G::SilentAngles = false, G::PSilentAngles = true;
 			}
 		}
