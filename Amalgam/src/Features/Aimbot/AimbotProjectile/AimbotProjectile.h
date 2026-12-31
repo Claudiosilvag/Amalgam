@@ -128,6 +128,7 @@ private:
 	Vec3 m_vTarget = {};
 
 	int m_iResult = false;
+	uint8_t m_iHitType = PointTypeEnum::Direct;
 	bool m_bUpdate = true;
 
 public:

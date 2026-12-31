@@ -311,7 +311,10 @@ static inline float ArmTime(CTFWeaponBase* pWeapon)
 	{
 		static auto tf_grenadelauncher_livetime = H::ConVars.FindVar("tf_grenadelauncher_livetime");
 		const float flLiveTime = tf_grenadelauncher_livetime->GetFloat();
-		return SDK::AttribHookValue(flLiveTime, "sticky_arm_time", pWeapon);
+		float flArmTime = SDK::AttribHookValue(flLiveTime, "sticky_arm_time", pWeapon);
+		if (Vars::Aimbot::Projectile::AutoDetonate.Value & Vars::Aimbot::Projectile::AutoDetonateEnum::Stickies)
+			flArmTime += Vars::Aimbot::Projectile::AutodetDelay.Value / 1000.f; // auto detonate waits for this too
+		return flArmTime;
 	}
 
 	return 0.f;
@@ -772,7 +775,8 @@ void CAimbotProjectile::SetupSplashPoints(Vec3& vOrigin, std::vector<Setup_t>& v
 
 		NormalValidCallback fNormalValid = [&](const std::vector<Vec3>& vVertices, const Vec3& vNormal)
 		{
-			Vec3 vPoint = std::reduce(vVertices.begin(), vVertices.end()) / vVertices.size(), vAngle;
+			// the center of a big face can be out of reach even if the part next to the target isn't
+			Vec3 vPoint = Math::ClosestPointOnPolygon(vOrigin, vVertices, vNormal), vAngle;
 			if (!m_tInfo.m_flGravity)
 				vAngle = Math::CalcAngle(m_tInfo.m_vLocalEye, vPoint);
 			else
@@ -1522,6 +1526,8 @@ bool CAimbotProjectile::HandlePoint(const Vec3& vOrigin, int iSimTime, float flP
 		}
 	}
 
+	if (bReturn)
+		m_iHitType = iType;
 	if (bReturn && m_bUpdate)
 	{
 		m_vAngleTo = vAngles, m_vTarget = vPoint, m_vPredicted = vOrigin;
@@ -2094,6 +2100,8 @@ bool CAimbotProjectile::RunMain(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUser
 
 							pWeapon->As<CTFGrenadeLauncher>()->m_flDetonateTime() -= GRENADE_CHECK_INTERVAL;
 							iResult2 = CanHit(tTarget2, pLocal, pWeapon, false);
+							if (m_iHitType != PointTypeEnum::Direct)
+								iResult2 = 0; // splash would lose the double donk, don't keep holding for it
 
 							pWeapon->As<CTFGrenadeLauncher>()->m_flDetonateTime() = flOldDetonateTime;
 						}
