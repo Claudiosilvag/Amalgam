@@ -38,6 +38,13 @@ struct MoveData
 	bool m_bInputDirection = false;
 };
 
+struct OriginRecord
+{
+	Vec3 m_vOrigin = {};
+	int m_iTick = 0;
+	int m_iMode = 0;
+};
+
 class CMovementSimulation
 {
 private:
@@ -49,6 +56,10 @@ private:
 	void GetAverageYaw(MoveStorage& tMoveStorage, int iSamples);
 	bool StrafePrediction(MoveStorage& tMoveStorage, bool bStrafe = true, bool bHitchance = false);
 
+	void StoreOrigins();
+	void SetMoveDirection(MoveStorage& tMoveStorage, const Vec3& vDirection);
+	bool BrakePrediction(MoveStorage& tMoveStorage);
+
 	void SetBounds(CTFPlayer* pPlayer);
 	void RestoreBounds(CTFPlayer* pPlayer);
 
@@ -58,6 +69,7 @@ private:
 
 	std::unordered_map<int, std::deque<MoveData>> m_mRecords = {};
 	std::unordered_map<int, std::deque<float>> m_mSimTimes = {};
+	std::unordered_map<int, std::deque<OriginRecord>> m_mOrigins = {}; // unlike m_mRecords, kept when the velocity is zero
 
 public:
 	void Store();

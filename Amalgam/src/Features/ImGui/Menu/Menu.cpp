@@ -341,7 +341,8 @@ void CMenu::MenuAimbot(int iTab)
 						FSlider(Vars::Aimbot::Projectile::AutoRelease);
 					}
 					PopTransparent();
-					FToggle(Vars::Aimbot::Projectile::FlaresThroughGrates);
+					FToggle(Vars::Aimbot::Projectile::FlaresThroughGrates, FToggleEnum::Left);
+					FToggle(Vars::Aimbot::Projectile::BrakePrediction, FToggleEnum::Right);
 				} EndSection();
 				if (Vars::Debug::Options.Value)
 				{

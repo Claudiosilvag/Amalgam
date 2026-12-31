@@ -93,10 +93,48 @@ static inline void HandleMovement(CTFPlayer* pPlayer, MoveData* pLastRecord, Mov
 	}
 }
 
+void CMovementSimulation::StoreOrigins()
+{
+	constexpr int iMaxTicks = 110;
+
+	for (auto pEntity : H::Entities.GetGroup(EntityEnum::PlayerAll))
+	{
+		if (pEntity->entindex() == I::EngineClient->GetLocalPlayer())
+			continue;
+
+		auto pPlayer = pEntity->As<CTFPlayer>();
+		auto& vOrigins = m_mOrigins[pPlayer->entindex()];
+		if (!pPlayer->IsAlive() || pPlayer->IsAGhost() || pPlayer->IsDormant())
+		{
+			vOrigins.clear();
+			continue;
+		}
+
+		const Vec3 vOrigin = pPlayer->m_vecOrigin();
+		const int iTick = TIME_TO_TICKS(pPlayer->m_flSimulationTime());
+		if (!vOrigins.empty())
+		{
+			const int iTicks = iTick - vOrigins.front().m_iTick;
+			if (!iTicks)
+				continue;
+
+			// new map, respawn or teleport
+			if (iTicks < 0 || iTicks > 24 || vOrigin.DistTo(vOrigins.front().m_vOrigin) > 64.f + k_flMaxVelocity * 2 * TICKS_TO_TIME(iTicks))
+				vOrigins.clear();
+		}
+
+		vOrigins.emplace_front(vOrigin, iTick, GetMoveMode(pPlayer));
+		while (iTick - vOrigins.back().m_iTick > iMaxTicks)
+			vOrigins.pop_back();
+	}
+}
+
 void CMovementSimulation::Store()
 {
 	if (I::EngineClient->IsPlayingDemo())
 		return;
+
+	StoreOrigins();
 
 	for (auto pEntity : H::Entities.GetGroup(EntityEnum::PlayerAll))
 	{
@@ -487,6 +525,99 @@ void CMovementSimulation::GetAverageYaw(MoveStorage& tMoveStorage, int iSamples)
 	SDK::Output("MovementSimulation", std::format("flAverageYaw calculated to {} from {} ({}){}", flAverageYaw, iTicks, iMinimum, bLocal ? " (local)" : "").c_str(), { 100, 255, 150 }, Vars::Debug::Logging.Value);
 }
 
+void CMovementSimulation::SetMoveDirection(MoveStorage& tMoveStorage, const Vec3& vDirection)
+{
+	const Vec3 vMove = vDirection.IsZero() ? Vec3() : vDirection.Normalized2D() * 520.f;
+	G::DummyCmd.forwardmove = vMove.x, G::DummyCmd.sidemove = -vMove.y;
+	SDK::FixMovement(&G::DummyCmd, {}, tMoveStorage.m_MoveData.m_vecViewAngles);
+	tMoveStorage.m_MoveData.m_flForwardMove = G::DummyCmd.forwardmove, tMoveStorage.m_MoveData.m_flSideMove = G::DummyCmd.sidemove;
+	tMoveStorage.m_flAverageYaw = 0.f;
+}
+
+// remote inputs are assumed to follow the velocity, which is wrong right after a key is released or the opposite one is pressed
+bool CMovementSimulation::BrakePrediction(MoveStorage& tMoveStorage)
+{
+	auto pPlayer = tMoveStorage.m_pPlayer;
+	if (pPlayer->entindex() == I::EngineClient->GetLocalPlayer() || pPlayer->IsSwimming() || pPlayer->InCond(TF_COND_SHIELD_CHARGE))
+		return false;
+
+	const auto& vOrigins = m_mOrigins[pPlayer->entindex()];
+	if (vOrigins.empty())
+		return false;
+
+	const bool bGround = tMoveStorage.m_bDirectMove;
+	const int iMode = bGround ? MoveEnum::Ground : MoveEnum::Air;
+	const int iWindow = bGround ? 2 : 3;
+	const float flMaxSpeed = SDK::MaxSpeed(pPlayer) / (bGround && pPlayer->m_bDucked() ? 3.f : 1.f);
+
+	// get two consecutive windows of movement, the newest first
+	auto fGetWindow = [&](size_t iStart) -> size_t
+	{
+		for (size_t i = iStart + 1; i < vOrigins.size(); i++)
+		{
+			if (vOrigins[iStart].m_iTick - vOrigins[i].m_iTick >= iWindow)
+				return i;
+		}
+		return 0;
+	};
+	const size_t iMid = fGetWindow(0), iEnd = iMid ? fGetWindow(iMid) : 0;
+	if (!iEnd || vOrigins.front().m_iTick - vOrigins[iEnd].m_iTick > 12)
+		return false;
+
+	Vec3 vLastStep = {};
+	for (size_t i = 0; i <= iEnd; i++)
+	{
+		if (vOrigins[i].m_iMode != iMode)
+			return false;
+		if (i == iEnd)
+			break;
+
+		// knockback changes the velocity at once, keys can't
+		const int iTicks = vOrigins[i].m_iTick - vOrigins[i + 1].m_iTick;
+		const Vec3 vStep = (vOrigins[i].m_vOrigin - vOrigins[i + 1].m_vOrigin).To2D() / TICKS_TO_TIME(iTicks);
+		if (i && vStep.DistTo(vLastStep) > (flMaxSpeed * 10.f * TICK_INTERVAL * 1.5f + 20.f) * iTicks)
+			return false;
+		vLastStep = vStep;
+	}
+
+	const int iNewTicks = vOrigins.front().m_iTick - vOrigins[iMid].m_iTick, iOldTicks = vOrigins[iMid].m_iTick - vOrigins[iEnd].m_iTick;
+	const Vec3 vNew = (vOrigins.front().m_vOrigin - vOrigins[iMid].m_vOrigin).To2D() / TICKS_TO_TIME(iNewTicks);
+	const Vec3 vOld = (vOrigins[iMid].m_vOrigin - vOrigins[iEnd].m_vOrigin).To2D() / TICKS_TO_TIME(iOldTicks);
+	const float flNewSpeed = vNew.Length2D(), flOldSpeed = vOld.Length2D();
+	if (!flOldSpeed)
+		return false;
+
+	if (!bGround)
+	{
+		const Vec3 vChange = vNew - vOld;
+		const float flChange = vChange.Length2D();
+		if (flChange < 12.f || vChange.Dot(vOld) / flOldSpeed > -0.7f * flChange)
+			return false;
+
+		SetMoveDirection(tMoveStorage, vChange);
+		return true;
+	}
+
+	const float flTicks = (iNewTicks + iOldTicks) / 2.f; // time between the middle of both windows
+	if (flNewSpeed > flMaxSpeed * 0.9f || flNewSpeed > flOldSpeed - 6.f * flTicks)
+		return false;
+
+	// whatever friction doesn't explain comes from the keys
+	const Vec3 vChange = vNew - vOld * powf(0.94f, flTicks);
+	if (vChange.Length2D() < flMaxSpeed * 0.0525f * flTicks)
+	{
+		SetMoveDirection(tMoveStorage, {});
+		return true;
+	}
+	if (vChange.Dot(vOld) < 0.f)
+	{
+		SetMoveDirection(tMoveStorage, vChange);
+		return true;
+	}
+
+	return false;
+}
+
 bool CMovementSimulation::StrafePrediction(MoveStorage& tMoveStorage, bool bStrafe, bool bHitchance)
 {
 	if (bStrafe && Vars::Aimbot::Projectile::StrafePrediction.Value & (tMoveStorage.m_bDirectMove ? Vars::Aimbot::Projectile::StrafePredictionEnum::Ground : Vars::Aimbot::Projectile::StrafePredictionEnum::Air))
@@ -553,6 +684,9 @@ bool CMovementSimulation::StrafePrediction(MoveStorage& tMoveStorage, bool bStra
 			}
 		}
 	}
+
+	if (bStrafe && Vars::Aimbot::Projectile::BrakePrediction.Value)
+		BrakePrediction(tMoveStorage);
 
 	return true;
 }
