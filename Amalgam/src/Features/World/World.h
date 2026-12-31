@@ -35,6 +35,7 @@ struct Plane_t
 {
 	Vec3 m_vNormal;
 	float m_flDist;
+	bool m_bEmit = true;
 };
 
 struct Face_t

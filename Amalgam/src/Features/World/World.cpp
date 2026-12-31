@@ -45,6 +45,117 @@ bool CWorld::FaceValid(const std::vector<Vec3>& vVertices, const Vec3* pNormal, 
 
 
 
+struct ClipVertex_t
+{
+	double x, y, z;
+};
+
+// builds the faces of a convex by clipping every plane with the others. IVP does the same job in ConvexFromPlanes, but
+// it closes the game when it gets a brush that it doesn't like
+static inline void GetFacesFromPlanes(const std::vector<Plane_t>& vPlanes, std::vector<Face_t>& vFaces, int8_t iType)
+{
+	constexpr double flExtent = 65536.0, flMaxCoord = 32768.0, flPlaneEpsilon = 0.01, flMergeSqr = 0.05 * 0.05, flMinArea = 1.0;
+
+	std::vector<ClipVertex_t> vPolygon, vClipped;
+	for (size_t i = 0; i < vPlanes.size(); i++)
+	{
+		if (!vPlanes[i].m_bEmit)
+			continue;
+
+		// start with a huge face on the plane, clockwise from the outside
+		const double nx = vPlanes[i].m_vNormal.x, ny = vPlanes[i].m_vNormal.y, nz = vPlanes[i].m_vNormal.z, d = vPlanes[i].m_flDist;
+		double ux, uy, uz;
+		if (fabs(nz) < 0.9)
+			ux = -ny, uy = nx, uz = 0.0; // up x normal
+		else
+			ux = nz, uy = 0.0, uz = -nx; // y x normal
+		const double flLength = sqrt(ux * ux + uy * uy + uz * uz);
+		ux /= flLength, uy /= flLength, uz /= flLength;
+		const double vx = uy * nz - uz * ny, vy = uz * nx - ux * nz, vz = ux * ny - uy * nx;
+
+		auto fCorner = [&](double u, double v) -> ClipVertex_t
+		{
+			u *= flExtent, v *= flExtent;
+			return { nx * d + ux * u + vx * v, ny * d + uy * u + vy * v, nz * d + uz * u + vz * v };
+		};
+		vPolygon = { fCorner(1, 1), fCorner(-1, 1), fCorner(-1, -1), fCorner(1, -1) };
+
+		for (size_t j = 0; j < vPlanes.size() && !vPolygon.empty(); j++)
+		{
+			if (j == i)
+				continue;
+
+			const auto& tClip = vPlanes[j];
+			auto fDistance = [&](const ClipVertex_t& a)
+			{
+				return a.x * tClip.m_vNormal.x + a.y * tClip.m_vNormal.y + a.z * tClip.m_vNormal.z - tClip.m_flDist - flPlaneEpsilon;
+			};
+
+			vClipped.clear();
+			for (size_t k = 0; k < vPolygon.size(); k++)
+			{
+				const ClipVertex_t &a = vPolygon[k], &b = vPolygon[(k + 1) % vPolygon.size()];
+				const double flA = fDistance(a), flB = fDistance(b);
+				if (flA <= 0.0)
+					vClipped.push_back(a);
+				if (flA <= 0.0 != flB <= 0.0)
+				{
+					const double t = flA / (flA - flB);
+					vClipped.push_back({ a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t });
+				}
+			}
+			vPolygon.swap(vClipped);
+		}
+
+		auto fNear = [&](const ClipVertex_t& a, const ClipVertex_t& b)
+		{
+			return (a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y) + (a.z - b.z) * (a.z - b.z) < flMergeSqr;
+		};
+		vClipped.clear();
+		bool bBounded = true;
+		for (auto& a : vPolygon)
+		{
+			if (fabs(a.x) > flMaxCoord || fabs(a.y) > flMaxCoord || fabs(a.z) > flMaxCoord)
+				bBounded = false;
+			if (vClipped.empty() || !fNear(a, vClipped.back()))
+				vClipped.push_back(a);
+		}
+		while (vClipped.size() > 1 && fNear(vClipped.front(), vClipped.back()))
+			vClipped.pop_back();
+		if (!bBounded || vClipped.size() < 3)
+			continue;
+
+		double ax = 0.0, ay = 0.0, az = 0.0;
+		for (size_t k = 1; k + 1 < vClipped.size(); k++)
+		{
+			const ClipVertex_t &o = vClipped[0], &a = vClipped[k], &b = vClipped[k + 1];
+			ax += (a.y - o.y) * (b.z - o.z) - (a.z - o.z) * (b.y - o.y);
+			ay += (a.z - o.z) * (b.x - o.x) - (a.x - o.x) * (b.z - o.z);
+			az += (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+		}
+		if (sqrt(ax * ax + ay * ay + az * az) / 2.0 < flMinArea)
+			continue;
+
+		std::vector<Vec3> vVertices = {}; vVertices.reserve(vClipped.size());
+		for (auto& a : vClipped)
+			vVertices.emplace_back(float(a.x), float(a.y), float(a.z));
+		vFaces.emplace_back(vVertices, vPlanes[i].m_vNormal, iType);
+	}
+}
+
+static inline void AddPlane(std::vector<Plane_t>& vPlanes, const Vec3& vNormal, float flDist, bool bEmit = true)
+{
+	for (auto& tPlane : vPlanes)
+	{
+		if (tPlane.m_vNormal.Dot(vNormal) > 1.f - 1e-5f && fabsf(tPlane.m_flDist - flDist) < 0.05f)
+		{
+			tPlane.m_bEmit |= bEmit;
+			return;
+		}
+	}
+	vPlanes.emplace_back(vNormal, flDist, bEmit);
+}
+
 static CPhysConvex* s_aConvexes[1024];
 static inline void GetFacesForConvex(CPhysConvex* pConvex, std::vector<Face_t>& vFaces, float flResize = 0.f, int8_t iType = FaceTypeEnum::None)
 {
@@ -119,15 +230,11 @@ static inline void GetFacesForConvex(CPhysConvex* pConvex, std::vector<Face_t>& 
 				Polyhedron_IndexedLineReference_t* pLineReference = &pPolyhedron->pIndices[pPolygon->iFirstIndex];
 				Polyhedron_IndexedLine_t* pLine = &pPolyhedron->pLines[pLineReference->iLineIndex];
 				Vec3& vVertex = pPolyhedron->pVertices[pLine->iPointIndices[pLineReference->iEndPointIndex]];
-				vPlanes.emplace_back(pPolygon->polyNormal, pPolygon->polyNormal.Dot(vVertex + flResize * pPolygon->polyNormal));
+				AddPlane(vPlanes, pPolygon->polyNormal, pPolygon->polyNormal.Dot(vVertex + flResize * pPolygon->polyNormal));
 			}
 		}
 
-		if (CPhysConvex* pConvex2 = I::PhysicsCollision->ConvexFromPlanes(reinterpret_cast<float*>(vPlanes.data()), int(vPlanes.size()), 0.f))
-		{
-			GetFacesForConvex(pConvex2, vFaces, 0.f, iType);
-			I::PhysicsCollision->ConvexFree(pConvex2);
-		}
+		GetFacesFromPlanes(vPlanes, vFaces, iType);
 	}
 
 	pPolyhedron->Release();
@@ -239,18 +346,18 @@ void CWorld::CachePlaneBrushes()
 		for (int iSide = 0; iSide != pBrush->numsides; iSide++)
 		{
 			cbrushside_t* pBrushSide = &I::BSPData->map_brushsides[pBrush->firstbrushside + iSide];
-			if (I::BSPData->map_surfaces[pBrushSide->surfaceIndex].flags & SURF_SKY)
-				continue;
+			if (pBrushSide->bBevel)
+				continue; // only there for hull traces, not part of the shape
 
-			cplane_t* pPlane = pBrushSide->plane;
-			vPlanes.emplace_back(pPlane->normal, pPlane->dist);
+			// sky sides still limit the others, they just aren't a face
+			const bool bSky = pBrushSide->surfaceIndex != 0xFFFF && I::BSPData->map_surfaces[pBrushSide->surfaceIndex].flags & SURF_SKY;
+			AddPlane(vPlanes, pBrushSide->plane->normal, pBrushSide->plane->dist, !bSky);
 		}
-		CPhysConvex* pConvex = I::PhysicsCollision->ConvexFromPlanes(reinterpret_cast<float*>(vPlanes.data()), int(vPlanes.size()), 0.f);
-		if (!pConvex)
-			continue;
 
-		GetFacesForConvex(pConvex, m_mFaceCache[pBrush], 0.f, FaceTypeEnum::PlaneBrush);
-		I::PhysicsCollision->ConvexFree(pConvex);
+		std::vector<Face_t> vFaces = {};
+		GetFacesFromPlanes(vPlanes, vFaces, FaceTypeEnum::PlaneBrush);
+		if (!vFaces.empty())
+			m_mFaceCache[pBrush] = std::move(vFaces);
 	}
 
 	SDK::Output(__FUNCTION__, "Cache finish", {}, OUTPUT_DEBUG);
@@ -275,14 +382,17 @@ void CWorld::CacheProps()
 		if (m_mFaceCache.contains(pCollide))
 			continue;
 
+		std::vector<Face_t> vFaces = {};
 		for (int iSolid = 0; iSolid < pCollide->solidCount; iSolid++)
 		{
 			CPhysCollide* pCollision = pCollide->solids[iSolid];
 			if (!pCollision)
 				continue;
 
-			GetFacesForCollision(pCollision, m_mFaceCache[pCollide], 0.f, FaceTypeEnum::Prop);
+			GetFacesForCollision(pCollision, vFaces, 0.f, FaceTypeEnum::Prop);
 		}
+		if (!vFaces.empty())
+			m_mFaceCache[pCollide] = std::move(vFaces);
 	}
 
 	SDK::Output(__FUNCTION__, "Cache finish", {}, OUTPUT_DEBUG);
@@ -302,14 +412,17 @@ void CWorld::CacheEntities()
 		cmodel_t* pCModel = &I::BSPData->map_cmodels[iCModel];
 		vcollide_t* pCollide = &pCModel->vcollisionData;
 
+		std::vector<Face_t> vFaces = {};
 		for (int iSolid = 0; iSolid < pCollide->solidCount; iSolid++)
 		{
 			CPhysCollide* pCollision = pCollide->solids[iSolid];
 			if (!pCollision)
 				continue;
 
-			GetFacesForCollision(pCollision, m_mFaceCache[pCollide], 0.5f, FaceTypeEnum::Entity);
+			GetFacesForCollision(pCollision, vFaces, 0.5f, FaceTypeEnum::Entity);
 		}
+		if (!vFaces.empty())
+			m_mFaceCache[pCollide] = std::move(vFaces);
 	}
 
 	SDK::Output(__FUNCTION__, "Cache finish", {}, OUTPUT_DEBUG);
