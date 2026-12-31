@@ -211,7 +211,7 @@ const std::vector<WranglerPoint_t>& CAimbotHitscan::GetWranglerPoints(CTFPlayer*
 		if (bPlayer)
 		{
 			MoveStorage tMoveStorage; // run movesim based on ping
-			F::MoveSim.Initialize(pTarget, tMoveStorage);
+			F::MoveSim.Initialize(pTarget, tMoveStorage, false);
 			if (!tMoveStorage.m_bFailed)
 			{
 				for (int i = 1 - TIME_TO_TICKS(F::Backtrack.GetReal()); i <= 0; i++)
@@ -832,7 +832,7 @@ int CAimbotHitscan::WranglerRocket(CTFPlayer* pLocal, Target_t& tTarget, Vec3& v
 	if (tTarget.m_iTargetType == TargetEnum::Player)
 	{	// walk them forward until the rocket would reach them
 		MoveStorage tMoveStorage;
-		F::MoveSim.Initialize(tTarget.m_pEntity, tMoveStorage);
+		F::MoveSim.Initialize(tTarget.m_pEntity, tMoveStorage, false);
 		if (!tMoveStorage.m_bFailed)
 		{
 			for (int i = 1; i <= TIME_TO_TICKS(3.f); i++)

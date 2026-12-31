@@ -311,7 +311,10 @@ static inline float ArmTime(CTFWeaponBase* pWeapon)
 	{
 		static auto tf_grenadelauncher_livetime = H::ConVars.FindVar("tf_grenadelauncher_livetime");
 		const float flLiveTime = tf_grenadelauncher_livetime->GetFloat();
-		return SDK::AttribHookValue(flLiveTime, "sticky_arm_time", pWeapon);
+		float flArmTime = SDK::AttribHookValue(flLiveTime, "sticky_arm_time", pWeapon);
+		if (Vars::Aimbot::Projectile::AutoDetonate.Value & Vars::Aimbot::Projectile::AutoDetonateEnum::Stickies)
+			flArmTime += Vars::Aimbot::Projectile::AutodetDelay.Value / 1000.f; // auto detonate waits for this too
+		return flArmTime;
 	}
 
 	return 0.f;
@@ -772,7 +775,8 @@ void CAimbotProjectile::SetupSplashPoints(Vec3& vOrigin, std::vector<Setup_t>& v
 
 		NormalValidCallback fNormalValid = [&](const std::vector<Vec3>& vVertices, const Vec3& vNormal)
 		{
-			Vec3 vPoint = std::reduce(vVertices.begin(), vVertices.end()) / vVertices.size(), vAngle;
+			// the center of a big face can be out of reach even if the part next to the target isn't
+			Vec3 vPoint = Math::ClosestPointOnPolygon(vOrigin, vVertices, vNormal), vAngle;
 			if (!m_tInfo.m_flGravity)
 				vAngle = Math::CalcAngle(m_tInfo.m_vLocalEye, vPoint);
 			else
@@ -1184,6 +1188,45 @@ void CAimbotProjectile::CalculateAngle(const Vec3& vLocalPos, const Vec3& vTarge
 
 
 
+// the drag used to get the angles is an approximation, so run the real physics once and make up for the height it misses by
+void CAimbotProjectile::CorrectArc(const Vec3& vPoint, int iSimTime, uint8_t iFlags, float& flPitch, float& flYaw)
+{
+	// same flags as TestAngle, so that both get the same spin and speed
+	const int iSimFlags = ProjSimEnum::Redirect | ProjSimEnum::PredictCmdNum | (Vars::Aimbot::General::NoSpread.Value ? ProjSimEnum::CorrectRandomAngles : ProjSimEnum::NoRandomAngles);
+	m_tProjInfo = {};
+	if (!F::ProjSim.GetInfo(m_tInfo.m_pLocal, m_tInfo.m_pWeapon, { flPitch, flYaw, 0.f }, m_tProjInfo, iSimFlags)
+		|| !F::ProjSim.Initialize(m_tProjInfo))
+		return;
+
+	const float flDistance = m_tInfo.m_vLocalEye.DistTo2D(vPoint);
+	Vec3 vOld, vNew = F::ProjSim.GetOrigin();
+	float flOld, flNew = m_tInfo.m_vLocalEye.DistTo2D(vNew);
+	if (flNew >= flDistance)
+		return;
+
+	for (int i = 0; i < iSimTime + 33; i++)
+	{
+		F::ProjSim.RunTick(m_tProjInfo, false);
+		vOld = vNew, vNew = F::ProjSim.GetOrigin();
+		flOld = flNew, flNew = m_tInfo.m_vLocalEye.DistTo2D(vNew);
+		if (flNew < flDistance)
+			continue;
+
+		const float flMiss = vOld.z + (vNew.z - vOld.z) * (flDistance - flOld) / (flNew - flOld) - vPoint.z;
+		if (fabsf(flMiss) < 1.f || fabsf(flMiss) > 500.f)
+			return;
+
+		Solution_t tSolution;
+		uint8_t iCalcFlags = CalculateFlagsEnum::Accuracy;
+		if (iFlags == PointFlagsEnum::Lob)
+			iCalcFlags |= CalculateFlagsEnum::LobAngle;
+		CalculateAngle(m_tInfo.m_vLocalEye, vPoint - Vec3(0.f, 0.f, flMiss), std::numeric_limits<int>::max(), tSolution, iCalcFlags);
+		if (tSolution.m_iCalculated == CalculateResultEnum::Good)
+			flPitch = tSolution.m_flPitch, flYaw = tSolution.m_flYaw;
+		return;
+	}
+}
+
 bool CAimbotProjectile::TestAngle(const Vec3& vPoint, const Vec3& vAngles, int iSimTime, uint8_t iType, uint8_t iFlags, bool bSecondTest)
 {
 	auto pLocal = m_tInfo.m_pLocal;
@@ -1444,7 +1487,6 @@ bool CAimbotProjectile::HandlePoint(const Vec3& vOrigin, int iSimTime, float flP
 {
 	bool bReturn = false;
 
-	Vec3 vAngles; Aim(G::CurrentUserCmd->viewangles, { flPitch, flYaw, 0.f }, vAngles);
 	m_tInfo.m_pTarget->m_vPos = vOrigin;
 
 	int iOriginalSimTime = iSimTime;
@@ -1455,6 +1497,10 @@ bool CAimbotProjectile::HandlePoint(const Vec3& vOrigin, int iSimTime, float flP
 
 		iSimTime = std::ceil(flTime / I::GlobalVars->interval_per_tick); //TIME_TO_TICKS(flTime);
 	}
+
+	if (Vars::Aimbot::Projectile::ArcCorrection.Value && F::ProjSim.m_bPhysics && !m_tInfo.m_pProjectile && m_tInfo.m_flGravity)
+		CorrectArc(vPoint, iSimTime, iFlags, flPitch, flYaw);
+	Vec3 vAngles; Aim(G::CurrentUserCmd->viewangles, { flPitch, flYaw, 0.f }, vAngles);
 
 	if (!m_tInfo.m_pProjectile
 		? TestAngle(vPoint, vAngles, iSimTime, iType, iFlags)
@@ -1480,6 +1526,8 @@ bool CAimbotProjectile::HandlePoint(const Vec3& vOrigin, int iSimTime, float flP
 		}
 	}
 
+	if (bReturn)
+		m_iHitType = iType;
 	if (bReturn && m_bUpdate)
 	{
 		m_vAngleTo = vAngles, m_vTarget = vPoint, m_vPredicted = vOrigin;
@@ -1596,12 +1644,18 @@ int CAimbotProjectile::CanHit(Target_t& tTarget, CTFPlayer* pLocal, CTFWeaponBas
 {
 	m_tMoveStorage = {};
 	if (!F::MoveSim.Initialize(tTarget.m_pEntity, m_tMoveStorage) && tTarget.m_iTargetType == TargetEnum::Player)
+	{
+		F::MoveSim.Restore(m_tMoveStorage);
 		return false;
+	}
 
 	m_tProjInfo = {};
 	if (!F::ProjSim.GetInfo(pLocal, pWeapon, {}, m_tProjInfo, ProjSimEnum::NoRandomAngles | ProjSimEnum::PredictCmdNum)
 		|| !F::ProjSim.Initialize(m_tProjInfo, false))
+	{
+		F::MoveSim.Restore(m_tMoveStorage);
 		return false;
+	}
 
 	m_tInfo = { pLocal, pWeapon, &tTarget };
 	m_tInfo.m_vLocalEye = pLocal->GetShootPos();
@@ -2046,6 +2100,8 @@ bool CAimbotProjectile::RunMain(CTFPlayer* pLocal, CTFWeaponBase* pWeapon, CUser
 
 							pWeapon->As<CTFGrenadeLauncher>()->m_flDetonateTime() -= GRENADE_CHECK_INTERVAL;
 							iResult2 = CanHit(tTarget2, pLocal, pWeapon, false);
+							if (m_iHitType != PointTypeEnum::Direct)
+								iResult2 = 0; // splash would lose the double donk, don't keep holding for it
 
 							pWeapon->As<CTFGrenadeLauncher>()->m_flDetonateTime() = flOldDetonateTime;
 						}
@@ -2343,12 +2399,18 @@ bool CAimbotProjectile::CanHit(Target_t& tTarget, CTFPlayer* pLocal, CTFWeaponBa
 {
 	m_tMoveStorage = {};
 	if (!F::MoveSim.Initialize(tTarget.m_pEntity, m_tMoveStorage) && tTarget.m_iTargetType == TargetEnum::Player)
+	{
+		F::MoveSim.Restore(m_tMoveStorage);
 		return false;
+	}
 
 	m_tProjInfo = {};
 	F::ProjSim.GetInfo(pProjectile, m_tProjInfo);
 	if (!F::ProjSim.Initialize(m_tProjInfo, false, true))
+	{
+		F::MoveSim.Restore(m_tMoveStorage);
 		return false;
+	}
 
 	m_tInfo = { pLocal, m_tProjInfo.m_pWeapon, &tTarget, pProjectile };
 	m_tInfo.m_flLatency = F::Backtrack.GetReal() + TICKS_TO_TIME(F::Backtrack.GetAnticipatedChoke());
