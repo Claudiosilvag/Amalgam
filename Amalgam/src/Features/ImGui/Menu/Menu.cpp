@@ -344,6 +344,7 @@ void CMenu::MenuAimbot(int iTab)
 					FToggle(Vars::Aimbot::Projectile::FlaresThroughGrates, FToggleEnum::Left);
 					FToggle(Vars::Aimbot::Projectile::BrakePrediction, FToggleEnum::Right);
 					FToggle(Vars::Aimbot::Projectile::DodgePrediction, FToggleEnum::Left);
+					FToggle(Vars::Aimbot::Projectile::ArcCorrection, FToggleEnum::Right);
 				} EndSection();
 				if (Vars::Debug::Options.Value)
 				{

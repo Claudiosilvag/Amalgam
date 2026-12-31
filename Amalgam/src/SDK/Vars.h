@@ -340,6 +340,7 @@ NAMESPACE_BEGIN(Vars)
 			CVar(FlaresThroughGrates, "Flares through grates", false);
 			CVar(BrakePrediction, "Brake prediction", false);
 			CVar(DodgePrediction, "Dodge prediction", false);
+			CVar(ArcCorrection, "Arc correction", false);
 
 			CVar(GroundSamples, "Samples", 33, NOSAVE | DEBUGVAR, 3, 66);
 			CVar(GroundStraightFuzzyValue, "Straight fuzzy value", 100.f, NOSAVE | DEBUGVAR | SLIDER_PRECISION, 0.f, 500.f, 25.f);
