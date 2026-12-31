@@ -59,6 +59,7 @@ private:
 	void StoreOrigins();
 	void SetMoveDirection(MoveStorage& tMoveStorage, const Vec3& vDirection);
 	bool BrakePrediction(MoveStorage& tMoveStorage);
+	bool DodgePrediction(MoveStorage& tMoveStorage);
 
 	void SetBounds(CTFPlayer* pPlayer);
 	void RestoreBounds(CTFPlayer* pPlayer);

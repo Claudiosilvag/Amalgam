@@ -618,8 +618,63 @@ bool CMovementSimulation::BrakePrediction(MoveStorage& tMoveStorage)
 	return false;
 }
 
+// a target that keeps reversing its direction stays around the middle of its movement, so follow the average instead of the last direction
+bool CMovementSimulation::DodgePrediction(MoveStorage& tMoveStorage)
+{
+	constexpr int iReversalTicks = 90, iAverageTicks = 66, iStepTicks = 4, iMinReversals = 3;
+
+	auto pPlayer = tMoveStorage.m_pPlayer;
+	if (pPlayer->entindex() == I::EngineClient->GetLocalPlayer() || !pPlayer->IsOnGround() || pPlayer->IsSwimming() || pPlayer->InCond(TF_COND_SHIELD_CHARGE))
+		return false;
+
+	const auto& vOrigins = m_mOrigins[pPlayer->entindex()];
+	if (vOrigins.size() < 2)
+		return false;
+
+	const bool bDucked = pPlayer->m_bDucked();
+	const float flMaxSpeed = SDK::MaxSpeed(pPlayer) / (bDucked ? 3.f : 1.f);
+	const int iNow = vOrigins.front().m_iTick;
+
+	// count direction changes, from the newest to the oldest
+	int iReversals = 0; Vec3 vLast = {};
+	for (size_t i = 0, j = 0; i < vOrigins.size() && iNow - vOrigins[i].m_iTick <= iReversalTicks; i++)
+	{
+		while (j < vOrigins.size() && vOrigins[i].m_iTick - vOrigins[j].m_iTick < iStepTicks)
+			j++;
+		if (j == vOrigins.size())
+			break;
+
+		const Vec3 vMove = (vOrigins[i].m_vOrigin - vOrigins[j].m_vOrigin).To2D() / TICKS_TO_TIME(vOrigins[i].m_iTick - vOrigins[j].m_iTick);
+		if (vMove.Length2D() < flMaxSpeed * 0.4f)
+			continue;
+
+		if (!vLast.IsZero() && vMove.Dot(vLast) < -0.3f * vMove.Length2D() * vLast.Length2D())
+			iReversals++;
+		vLast = vMove;
+	}
+	if (iReversals < iMinReversals)
+		return false;
+
+	size_t iOldest = 0;
+	while (iOldest + 1 < vOrigins.size() && iNow - vOrigins[iOldest].m_iTick < iAverageTicks)
+		iOldest++;
+	const Vec3 vAverage = (vOrigins.front().m_vOrigin - vOrigins[iOldest].m_vOrigin).To2D() / TICKS_TO_TIME(iNow - vOrigins[iOldest].m_iTick);
+	const float flSpeed = std::min(vAverage.Length2D(), flMaxSpeed);
+
+	SetMoveDirection(tMoveStorage, flSpeed > 1.f ? vAverage : Vec3());
+	tMoveStorage.m_MoveData.m_vecVelocity.x = vAverage.x, tMoveStorage.m_MoveData.m_vecVelocity.y = vAverage.y;
+	pPlayer->m_vecVelocity() = tMoveStorage.m_MoveData.m_vecVelocity;
+	// 0 would mean no limit, and RunTick divides the speed of ducked players
+	tMoveStorage.m_MoveData.m_flMaxSpeed = tMoveStorage.m_MoveData.m_flClientMaxSpeed = std::max(flSpeed, 1.f) * (bDucked ? 3.f : 1.f);
+
+	return true;
+}
+
 bool CMovementSimulation::StrafePrediction(MoveStorage& tMoveStorage, bool bStrafe, bool bHitchance)
 {
+	if (bStrafe && Vars::Aimbot::Projectile::DodgePrediction.Value && DodgePrediction(tMoveStorage))
+		return true; // hitchance would only reject these
+
 	if (bStrafe && Vars::Aimbot::Projectile::StrafePrediction.Value & (tMoveStorage.m_bDirectMove ? Vars::Aimbot::Projectile::StrafePredictionEnum::Ground : Vars::Aimbot::Projectile::StrafePredictionEnum::Air))
 	{
 		const int iStrafeSamples = tMoveStorage.m_bDirectMove
