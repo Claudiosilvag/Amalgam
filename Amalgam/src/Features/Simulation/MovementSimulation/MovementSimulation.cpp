@@ -687,14 +687,13 @@ bool CMovementSimulation::StrafePrediction(MoveStorage& tMoveStorage, bool bStra
 		if (bHitchance && !tMoveStorage.m_pPlayer->m_vecVelocity().IsZero() && Vars::Aimbot::Projectile::HitChance.Value)
 		{
 			const auto& vRecords = m_mRecords[tMoveStorage.m_pPlayer->entindex()];
-			const auto iSamples = vRecords.size();
+			const int iPairs = int(vRecords.size()) - 1;
 
-			float flCurrentChance = 1.f, flAverageYaw = 0.f;
-			for (size_t i = 0; i < iSamples; i++)
+			// compare the predicted yaw with every past window, a last window that is too short says nothing
+			int iWindows = 0, iMisses = 0, iCount = 0;
+			float flAverageYaw = 0.f;
+			for (int i = 0; i < iPairs; i++)
 			{
-				if (vRecords.size() <= i + 2)
-					break;
-
 				const auto& pRecord1 = vRecords[i], & pRecord2 = vRecords[i + 1];
 				const float flYaw1 = Math::VectorAngles(pRecord1.m_vDirection).y, flYaw2 = Math::VectorAngles(pRecord2.m_vDirection).y;
 				const float flTime1 = pRecord1.m_flSimTime, flTime2 = pRecord2.m_flSimTime;
@@ -702,14 +701,18 @@ bool CMovementSimulation::StrafePrediction(MoveStorage& tMoveStorage, bool bStra
 
 				flAverageYaw += Math::NormalizeAngle(flYaw1 - flYaw2) / iTicks;
 
-				if ((i + 1) % iStrafeSamples == 0 || i == iSamples - 1)
+				if (++iCount == iStrafeSamples || i == iPairs - 1)
 				{
-					flAverageYaw /= i % iStrafeSamples + 1;
-					if (fabsf(tMoveStorage.m_flAverageYaw - flAverageYaw) > 0.5f)
-						flCurrentChance -= 1.f / ((iSamples - 1) / float(iStrafeSamples) + 1);
-					flAverageYaw = 0.f;
+					if (iCount == iStrafeSamples || iWindows && iCount >= 10)
+					{
+						iWindows++;
+						if (fabsf(tMoveStorage.m_flAverageYaw - flAverageYaw / iCount) > 0.5f)
+							iMisses++;
+					}
+					flAverageYaw = 0.f, iCount = 0;
 				}
 			}
+			const float flCurrentChance = iWindows ? 1.f - float(iMisses) / iWindows : 1.f;
 
 			if (flCurrentChance < Vars::Aimbot::Projectile::HitChance.Value / 100)
 			{
